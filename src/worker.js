@@ -279,6 +279,7 @@ function opText(o) {
     `${esc(d.name || '—')} · ${esc(d.mat || '')} ${esc(d.colorName || '')} · ${d.qty || 1} шт.`,
     d.grams ? `≈ ${Math.round(d.grams)} г · ≈ ${(d.hours || 0).toFixed(1)} ч` : '',
     d.check ? `Проверка: ${esc(d.check)}` : '',
+    d.byOp ? `🧮 Создал оператор ${esc(d.byOp)} по расчёту из слайсера: ${d.grams || 0} г, ${d.hours || 0} ч${d.calc?.cost ? `, себестоимость ≈ ${d.calc.cost} AZN` : ''}` : '',
     d.link ? `🔗 <a href="${esc(d.link).replace(/"/g, '&quot;')}">Модель по ссылке</a> — скачайте, проверьте лицензию (модели с запретом коммерческого использования за деньги печатать нельзя)` : '',
     d.comment ? `Комментарий: «${esc(d.comment)}»` : '',
     d.files?.length ? `📎 Файлы: ${d.files.map((f) => esc(f.name)).join(', ')} (ниже в чате)` : '',
@@ -1724,11 +1725,37 @@ async function opState(env) {
     .map((a) => ({ ...a, tg: !!a.tg_chat_id, tg_chat_id: undefined }));
   return json({ orders, printers, stats: await printStats(env), free: fa, freeDay: day, drawn: !!(await kvGet(env, 'free_drawn:' + bakuDay(now()))) });
 }
+// An order made by an operator from the calculator (the model came by link and was sliced on the laptop):
+// it starts ready for payment at the operator's price, and the panel gets the client's link to send.
+async function opCreateOrder(env, req, origin, who) {
+  const b = await req.json().catch(() => null);
+  if (!b) return json({ error: 'bad_json' }, 400);
+  const client = clip(b.client, 16), contact = clip(b.contact, 40), price = Math.round(+b.price || 0);
+  if (!client) return json({ error: 'Укажите имя клиента' }, 400);
+  if (contact.replace(/\D/g, '').length < 7) return json({ error: 'Укажите телефон клиента' }, 400);
+  if (price < MIN_ORDER || price > 100000) return json({ error: `Цена от ${MIN_ORDER} AZN` }, 400);
+  const seq = await env.DB.prepare("INSERT INTO kv(k,v) VALUES('seq','1031') ON CONFLICT(k) DO UPDATE SET v=CAST(v AS INTEGER)+1 RETURNING v").first();
+  const id = 'S3D-' + seq.v, code = rnd(6), t = now();
+  const data = { name: clip(b.name, 80) || 'Модель', mat: ['PLA', 'PETG', 'ABS', 'ASA', 'TPU'].includes(b.mat) ? b.mat : 'PLA', colorName: clip(b.colorName, 20),
+    qty: Math.max(1, Math.min(500, Math.round(+b.qty || 1))), grams: +b.grams || 0, hours: +b.hours || 0, phone9: normPhone(contact), kind: 'link',
+    link: /^https?:\/\/[^\s"<>]+$/.test(String(b.link || '')) ? clip(b.link, 400) : null, comment: clip(b.comment, 500), opNote: clip(b.note, 300),
+    byOp: who.name, calc: b.calc && typeof b.calc === 'object' ? Object.fromEntries(Object.entries(b.calc).filter(([k, v]) => /^[a-z]{1,12}$/i.test(k) && Number.isFinite(+v)).slice(0, 20).map(([k, v]) => [k, Math.round(+v * 100) / 100])) : null, deliv: !!b.deliv };
+  await env.DB.prepare(`INSERT INTO orders (id, code, status, client, contact, ch, email, lang, price, lo, hi, data, created_at, updated_at)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(id, code, 'pay', client, contact, 'tg', null, langOf(b.lang), price, price, price, JSON.stringify(data), t, t).run();
+  const o = await getOrder(env, id);
+  await postToOperators(env, o);
+  return json({ ok: true, id, code, url: orderUrl(env.PUBLIC_ORIGIN || origin, o) });
+}
 async function opApi(env, req, url, origin, p) {
   const who = await opAuth(env, req, url);
   if (!who) return json({ error: 'login' }, 401);
   if (p === '/api/op/me') return json({ ok: true, name: who.name });
   if (p === '/api/op/state') return opState(env);
+  if (p === '/api/op/costcfg') { // the cost calculator's rates, shared by all operators
+    if (req.method === 'POST') { const b = await req.json().catch(() => null); if (!b || typeof b !== 'object') return json({ error: 'bad_json' }, 400); const v = JSON.stringify(b); if (v.length > 4000) return json({ error: 'too_big' }, 400); await kvSet(env, 'costcfg', v); return json({ ok: true }); }
+    return json({ ok: true, cfg: JSON.parse((await kvGet(env, 'costcfg')) || 'null') });
+  }
+  if (p === '/api/op/create' && req.method === 'POST') return opCreateOrder(env, req, origin, who);
   let m = p.match(/^\/api\/op\/(file|receipt|photo)\/(S3D-\d+)(?:\/(\d))?$/);
   if (m) { // download through the bot (Telegram lets bots fetch files up to 20 MB)
     const o = await getOrder(env, m[2]); if (!o) return json({ error: 'not_found' }, 404);

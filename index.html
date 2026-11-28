@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com 'sha256-9a9Iek3CBswFk6w8Le8wrVJPU8x7ahOIy+7Max4S2P0=' 'sha256-ZYgGXmaaThrq+E95TxnkCn59h52XXWtb5cw0rXVdM1k='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com 'sha256-9a9Iek3CBswFk6w8Le8wrVJPU8x7ahOIy+7Max4S2P0=' 'sha256-mAcgzvw8rDQ0PT+tvGgp8+Qp5OiO06zpT3m/hrAVu24='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
 <script>/* old copies of the site (GitHub Pages, workers.dev) open the real one */ if (/github\.io$|workers\.dev$/i.test(location.hostname)) location.replace("https://start3d.az/" + location.hash);</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#10162B">
@@ -569,6 +569,13 @@ header.open .logo .mark i:nth-child(3){transform:translateY(-6px) rotate(-45deg)
 .ops-filters{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
 .opc-shot{display:flex;gap:10px;align-items:center;margin:8px 0;color:inherit;text-decoration:none;background:none;border:0;padding:0;text-align:left;font:inherit;cursor:zoom-in}.opc-shot.fail img{border-color:var(--bad)}
 .shot-lb{position:fixed;inset:0;z-index:90;background:#000d;display:grid;place-items:center;padding:16px;cursor:zoom-out}.shot-lb img{max-width:100%;max-height:100%;border-radius:12px}
+.calc{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:12px}@media(max-width:820px){.calc{grid-template-columns:1fr}}
+.calc .panel{padding:14px}.calc h3{margin:0 0 10px;font-size:15px}.calc label{display:grid;gap:4px;font-size:12px;opacity:.9}.calc input,.calc select{width:100%;box-sizing:border-box}
+.calc-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin-bottom:8px}
+.calc-drop{border:1.5px dashed rgba(255,255,255,.25);border-radius:12px;padding:14px;text-align:center;cursor:pointer;margin-bottom:12px;display:block}.calc-drop.on{border-color:var(--acc);background:rgba(255,152,47,.08)}
+.calc-res table{width:100%;border-collapse:collapse;font-size:13px}.calc-res td{padding:5px 0;border-bottom:1px solid rgba(255,255,255,.07)}.calc-res td:last-child{text-align:right;font-variant-numeric:tabular-nums}
+.calc-res .tot td{font-weight:700;font-size:15px;border-bottom:0;padding-top:8px}.calc-big{font-size:30px;font-weight:800;margin:10px 0 2px}.calc-rates summary{cursor:pointer;font-size:13px;opacity:.85;margin:10px 0}
+.calc-out{margin-top:10px;word-break:break-all}
 .ops-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px}.ops-stats .panel{padding:10px 12px;text-align:center}.ops-stats b{display:block;font-size:26px;line-height:1.1}.ops-stats span{font-size:12px;opacity:.75}
 .ops-stats-note{grid-column:1/-1;font-size:12px;opacity:.75;text-align:center}.opc-shot img{width:168px;aspect-ratio:16/9;object-fit:cover;border-radius:10px;border:1px solid rgba(255,255,255,.12);background:#0006}.opc-shot span{font-size:13px;opacity:.85}
 .ops-restart{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:8px}
@@ -2984,7 +2991,7 @@ const opsApi = async (path, body) => {
   return j;
 };
 function opsLogout(silent){ OPTOK = ''; try { localStorage.removeItem('s3d-op'); } catch(e){} OPS = null; $('nav-ops').hidden = true; if (!silent) location.hash = 'home'; else if (route() === 'ops') renderOps(); }
-async function loadOps(){ if (!OPTOK || !SERVER) return; opsLoadedAt = Date.now(); try { OPS = await opsApi('/api/op/state'); opsBadge(); if (route() === 'ops') renderOps(); } catch(e){} }
+async function loadOps(){ if (!OPTOK || !SERVER) return; opsLoadedAt = Date.now(); try { OPS = await opsApi('/api/op/state'); opsBadge(); if (!CALC_CFG) await calcLoadCfg(); if (route() === 'ops') renderOps(); } catch(e){} }
 function opsBadge(){
   if (!OPS) return;
   const n = OPS.orders.filter(o => ['review','paycheck'].includes(o.status)).length + OPS.free.filter(a => a.status === 'new').length;
@@ -3044,6 +3051,165 @@ function loadShots(){
     b.onclick = () => { if (!img.src) return; const lb = document.createElement('div'); lb.className = 'shot-lb'; lb.innerHTML = `<img src="${img.src}" alt="">`; lb.onclick = () => lb.remove(); document.body.append(lb); };
   });
 }
+/* ---------- 🧮 Cost calculator: numbers from the slicer → cost price and price ----------
+   The model came by link and was sliced on the laptop: drop the sliced file (.gcode.3mf / .gcode) or type the time and
+   grams, and get the cost and a price — without uploading the model to the site. */
+const CALC_DEF = {kg:{PLA:35, PETG:35, ABS:35, ASA:45, TPU:55}, waste:10, kwh:0.10, labour:10, risk:10, markup:2.5,
+  pr:{'a1-1':{kw:0.10, wear:0.20}, 'a1-2':{kw:0.10, wear:0.20}, k2:{kw:0.30, wear:0.50}, ender:{kw:0.15, wear:0.15}}};
+let CALC_CFG = null;
+const calcNum = id => Math.max(0, +(($(id) || {}).value || '').replace(',', '.') || 0);
+function calcCfg(){ const c = JSON.parse(JSON.stringify(CALC_DEF)), x = CALC_CFG || {}; for (const k of Object.keys(c)) if (x[k] !== undefined) c[k] = typeof c[k] === 'object' ? Object.assign(c[k], x[k]) : x[k]; for (const p of Object.keys(CALC_DEF.pr)) c.pr[p] = Object.assign({}, CALC_DEF.pr[p], (x.pr || {})[p]); return c; }
+// "1d 2h 3m 4s" / "02:03:04" / seconds → hours
+function calcDur(t){ t = String(t).trim(); if (/^\d+(\.\d+)?$/.test(t)) return +t / 3600; const hm = t.match(/^(\d+):(\d+)(?::(\d+))?$/); if (hm) return +hm[1] + +hm[2] / 60 + (+hm[3] || 0) / 3600;
+  let h = 0; for (const [, n, u] of t.matchAll(/(\d+(?:\.\d+)?)\s*([dhms])/g)) h += +n * {d:24, h:1, m:1/60, s:1/3600}[u]; return h; }
+// sliced G-code header/footer (Bambu Studio, Orca, Creality Print, PrusaSlicer, Cura)
+function calcFromGcode(txt){
+  const g = (re) => { const m = txt.match(re); return m ? m[1] : null; };
+  let hours = null, grams = null, mat = g(/;\s*filament_type\s*=\s*([A-Z+-]+)/i);
+  const tm = g(/;\s*(?:model printing time|total estimated time|estimated printing time(?: \(normal mode\))?)\s*[:=]\s*([^;\n]+)/i) || g(/;TIME:(\d+)/);
+  if (tm) hours = calcDur(tm.split(';')[0]);
+  const gr = g(/;\s*total filament (?:weight|used) \[g\]\s*[:=]\s*([\d.]+)/i) || g(/;\s*filament used \[g\]\s*=\s*([\d.,\s]+)/i);
+  if (gr) grams = String(gr).split(',').reduce((a, x) => a + (+x || 0), 0);
+  if (grams === null){ const m = g(/;Filament used:\s*([\d.]+)m/); if (m) grams = +m * 2.98; } // Cura: metres of 1.75 mm
+  return {hours, grams, mat: mat && MATS.includes(mat.toUpperCase()) ? mat.toUpperCase() : null};
+}
+// .gcode.3mf / .3mf from Bambu Studio / Orca: Metadata/slice_info.config has time and grams per plate
+async function calcZip(buf){
+  const u = new Uint8Array(buf), dv = new DataView(buf), files = {};
+  let e = u.length - 22; while (e >= 0 && dv.getUint32(e, true) !== 0x06054b50) e--;
+  if (e < 0) throw new Error('not a zip');
+  let off = dv.getUint32(e + 16, true); const n = dv.getUint16(e + 10, true);
+  for (let i = 0; i < n; i++){
+    const meth = dv.getUint16(off + 10, true), csize = dv.getUint32(off + 20, true), nl = dv.getUint16(off + 28, true), xl = dv.getUint16(off + 30, true), cl = dv.getUint16(off + 32, true), lo = dv.getUint32(off + 42, true);
+    const name = new TextDecoder().decode(u.subarray(off + 46, off + 46 + nl));
+    files[name] = {meth, csize, lo}; off += 46 + nl + xl + cl;
+  }
+  const read = async (name, max) => { const f = files[name]; if (!f) return null;
+    const ln = dv.getUint16(f.lo + 26, true), lx = dv.getUint16(f.lo + 28, true), data = u.subarray(f.lo + 30 + ln + lx, f.lo + 30 + ln + lx + f.csize);
+    if (f.meth === 0) return new TextDecoder().decode(data.subarray(0, max || data.length));
+    const st = new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw')), rd = st.getReader(); let out = '', dec = new TextDecoder();
+    while (true){ const {done, value} = await rd.read(); if (done) break; out += dec.decode(value, {stream:true}); if (max && out.length > max){ rd.cancel(); break; } }
+    return out; };
+  const si = await read('Metadata/slice_info.config');
+  if (si){
+    let hours = 0, grams = 0, plates = 0, mat = null;
+    for (const pl of si.split('<plate>').slice(1)){
+      const md = k => +((pl.match(new RegExp(`key="${k}"\\s+value="([\\d.]+)"`)) || [])[1] || 0);
+      if (!md('prediction') && !md('weight')) continue;
+      plates++; hours += md('prediction') / 3600; grams += md('weight');
+      mat = mat || (pl.match(/<filament[^>]*type="([A-Z+-]+)"/i) || [])[1];
+    }
+    if (plates) return {hours, grams, plates, mat: mat && MATS.includes(mat.toUpperCase()) ? mat.toUpperCase() : null};
+  }
+  const gc = Object.keys(files).find(f => /\.gcode$/i.test(f));
+  if (gc) return calcFromGcode(await read(gc, 400000));
+  throw new Error('no slice data');
+}
+async function calcFile(f){
+  const st = $('calc-file-st'); st.textContent = '⏳ читаю ' + f.name + '…';
+  try {
+    const buf = await f.arrayBuffer(); let r;
+    if (/\.3mf$/i.test(f.name)) r = await calcZip(buf);
+    else { const b = new Uint8Array(buf), dec = new TextDecoder(); r = calcFromGcode(dec.decode(b.subarray(0, 400000)) + '\n' + dec.decode(b.subarray(Math.max(0, b.length - 400000)))); }
+    if (!r.hours && !r.grams) throw new Error('empty');
+    if (r.hours){ $('calc-h').value = Math.floor(r.hours); $('calc-m').value = Math.round((r.hours % 1) * 60); }
+    if (r.grams) $('calc-g').value = Math.round(r.grams * 10) / 10;
+    if (r.mat) $('calc-mat').value = r.mat;
+    if (!$('calc-name').value) $('calc-name').value = f.name.replace(/(\.gcode)?\.(3mf|gcode)$/i, '');
+    st.textContent = `✓ ${f.name}: ${r.hours ? fmtH(r.hours) : '—'}, ${r.grams ? Math.round(r.grams) + ' г' : '—'}${r.plates > 1 ? ` (сумма ${r.plates} столов)` : ''}${r.mat ? ', ' + r.mat : ''}`;
+    calcRun();
+  } catch(e){ st.textContent = '⚠️ Не нашёл в файле время и граммы. Нужен нарезанный файл: в слайсере «Экспорт → Экспорт нарезанного файла» (.gcode.3mf) или .gcode. Или введите цифры вручную.'; }
+}
+function calcRun(){
+  const c = calcCfg(), pid = $('calc-pr').value, mat = $('calc-mat').value, P = c.pr[pid] || {kw:0.1, wear:0.2};
+  const hPlate = calcNum('calc-h') + calcNum('calc-m') / 60, gPlate = calcNum('calc-g');
+  const per = Math.max(1, Math.round(calcNum('calc-per')) || 1), need = Math.max(1, Math.round(calcNum('calc-need')) || 1), plates = Math.ceil(need / per);
+  const H = hPlate * plates, G = gPlate * plates, made = plates * per;
+  const r = {mat: G / 1000 * c.kg[mat] * (1 + c.waste / 100), pow: H * P.kw * c.kwh, wear: H * P.wear, lab: calcNum('calc-lab') / 60 * c.labour};
+  r.sub = r.mat + r.pow + r.wear + r.lab; r.risk = r.sub * c.risk / 100; r.cost = r.sub + r.risk;
+  const st = (S.settings || {}), site = (G * (st.cg || .05) * K_MAT[mat] + H * (pid === 'k2' ? (st.k2 || 3) : (st.a1 || 2))) * (1 - qtyTier(need) / 100) + (st.setup || 3);
+  const rec = Math.max(MIN_PRICE(), Math.ceil(r.cost * c.markup));
+  const f = x => x.toFixed(2);
+  $('calc-res').innerHTML = `<table>
+    <tr><td>Пластик ${Math.round(G)} г ${mat} × ${c.kg[mat]} AZN/кг + ${c.waste}% отходов</td><td>${f(r.mat)}</td></tr>
+    <tr><td>Электричество ${fmtH(H)} × ${P.kw} кВт × ${c.kwh} AZN</td><td>${f(r.pow)}</td></tr>
+    <tr><td>Износ принтера ${fmtH(H)} × ${P.wear} AZN/ч</td><td>${f(r.wear)}</td></tr>
+    <tr><td>Работа оператора ${calcNum('calc-lab')} мин × ${c.labour} AZN/ч</td><td>${f(r.lab)}</td></tr>
+    <tr><td>Риск брака ${c.risk}%</td><td>${f(r.risk)}</td></tr>
+    <tr class="tot"><td>Себестоимость${made > 1 ? ` · ${made} шт. (${f(r.cost / made)} за шт.)` : ''}</td><td>${f(r.cost)} AZN</td></tr></table>
+    ${plates > 1 ? `<p class="note">${plates} печат${plates < 5 ? 'и' : 'ей'} по ${per} шт. — всего ${fmtH(H)} работы принтера</p>` : ''}
+    <div class="calc-big mono">${rec} AZN</div><div class="note">рекомендуемая цена: себестоимость × ${c.markup}${rec === MIN_PRICE() ? ` (не меньше минимального заказа ${MIN_PRICE()} AZN)` : ''}${made > 1 ? ` · ${(rec / made).toFixed(2)} AZN за шт.` : ''}<br>по формуле сайта вышло бы ≈ ${Math.round(site)} AZN · прибыль при рекомендуемой ≈ ${Math.round(rec - r.cost)} AZN</div>`;
+  if (!$('calc-price').dataset.touched) $('calc-price').value = rec;
+  CALC_LAST = {cost: Math.round(r.cost * 100) / 100, mat: Math.round(r.mat * 100) / 100, hours: Math.round(H * 100) / 100, grams: Math.round(G), plates, per};
+  $('calc-qty').textContent = need;
+}
+let CALC_LAST = null;
+const MIN_PRICE = () => (S.settings && S.settings.min) || 15;
+function calcFillOrders(){
+  const sel = $('calc-ord'); if (!sel || !OPS) return; const cur = sel.value;
+  const list = OPS.orders.filter(o => o.status === 'review');
+  sel.innerHTML = list.length ? list.map(o => `<option value="${o.id}">${o.id} · ${esc(o.client)} · ${esc(o.name || '')}</option>`).join('') : '<option value="">нет заказов на проверке</option>';
+  if (cur) sel.value = cur;
+}
+function calcRender(){
+  const c = calcCfg(), opt = (v, l) => `<option value="${v}">${l}</option>`;
+  const rate = (k, l, st) => `<label>${l}<input type="number" step="${st || 0.01}" min="0" data-rate="${k}" value="${k.split('.').reduce((o, x) => o[x], c)}"></label>`;
+  $('ops-body').innerHTML = `<div class="calc" id="calc">
+  <div class="panel"><h3>Данные из слайсера</h3>
+    <label class="calc-drop" id="calc-drop"><input type="file" id="calc-file" hidden><b>📄 Перетащите нарезанный файл</b><br><span class="note">.gcode.3mf или .gcode — время и граммы подставятся сами. Модель на сайт не загружается.</span><div class="note" id="calc-file-st" style="margin-top:6px"></div></label>
+    <div class="calc-row"><label>Принтер<select id="calc-pr">${OPS.printers.map(p => opt(p.id, esc(p.name))).join('')}</select></label><label>Материал<select id="calc-mat">${MATS.map(m => opt(m, m)).join('')}</select></label></div>
+    <div class="calc-row"><label>Время печати, ч<input id="calc-h" type="number" min="0" step="1" value="0"></label><label>…и минут<input id="calc-m" type="number" min="0" step="1" value="0"></label><label>Пластик, г<input id="calc-g" type="number" min="0" step="0.1" value="0"></label></div>
+    <div class="calc-row"><label>Деталей за одну печать<input id="calc-per" type="number" min="1" step="1" value="1"></label><label>Нужно штук<input id="calc-need" type="number" min="1" step="1" value="1"></label><label>Работа оператора, мин<input id="calc-lab" type="number" min="0" step="5" value="15"></label></div>
+    <p class="note">Время и граммы — как показывает слайсер для одной печати (одного стола). Работа оператора — подготовка, снятие, обработка на весь заказ.</p>
+    <details class="calc-rates"><summary>⚙️ Ставки (общие для всех операторов)</summary>
+      <div class="calc-row">${MATS.map(m => rate('kg.' + m, m + ', AZN/кг', 1)).join('')}</div>
+      <div class="calc-row">${rate('waste', 'Отходы, %', 1)}${rate('kwh', 'Свет, AZN/кВт·ч')}${rate('labour', 'Оператор, AZN/ч', 1)}${rate('risk', 'Риск брака, %', 1)}${rate('markup', 'Наценка, ×', 0.1)}</div>
+      <div class="calc-row">${OPS.printers.map(p => rate(`pr.${p.id}.kw`, esc(p.name) + ', кВт') + rate(`pr.${p.id}.wear`, esc(p.name) + ', износ AZN/ч')).join('')}</div>
+      <button type="button" class="btn-sm" id="calc-save">💾 Сохранить ставки</button> <span class="note">Износ = (цена принтера + запчасти) ÷ ресурс в часах.</span>
+    </details>
+  </div>
+  <div class="panel calc-res"><h3>Себестоимость и цена · <span id="calc-qty">1</span> шт.</h3><div id="calc-res"></div>
+    <div class="calc-row" style="margin-top:12px"><label>Цена для клиента, AZN<input id="calc-price" type="number" min="1" step="1"></label></div>
+    <h3 style="margin-top:14px">Заказ на проверке</h3>
+    <div class="calc-row"><label>Заказ<select id="calc-ord"></select></label></div>
+    <button type="button" class="btn-sm btn-primary" id="calc-apply">✅ Поставить эту цену и отправить клиенту</button>
+    <h3 style="margin-top:16px">Или новый заказ по расчёту</h3>
+    <p class="note">Модель прислали ссылкой — заказ создаётся сразу с этой ценой, клиенту отправьте ссылку на оплату.</p>
+    <div class="calc-row"><label>Имя клиента<input type="text" id="calc-cl" maxlength="16"></label><label>Телефон<input id="calc-ph" type="tel" maxlength="40"></label></div>
+    <div class="calc-row"><label>Название модели<input type="text" id="calc-name" maxlength="80"></label><label>Цвет<input type="text" id="calc-col" maxlength="20"></label></div>
+    <div class="calc-row"><label>Ссылка на модель (необязательно)<input id="calc-link" type="url" maxlength="400" placeholder="https://"></label></div>
+    <button type="button" class="btn-sm btn-primary" id="calc-create">➕ Создать заказ</button>
+    <div class="calc-out" id="calc-out"></div>
+  </div></div>`;
+  calcFillOrders(); calcRun();
+  const box = $('calc');
+  box.addEventListener('input', e => { if (e.target.id === 'calc-price') e.target.dataset.touched = 1; else if (e.target.dataset.rate !== undefined){ calcSetRate(e.target); calcRun(); } else calcRun(); });
+  box.addEventListener('change', e => { if (e.target.id === 'calc-file' && e.target.files[0]) calcFile(e.target.files[0]); else calcRun(); });
+  const dz = $('calc-drop');
+  ['dragenter','dragover'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.add('on'); }));
+  ['dragleave','drop'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.remove('on'); }));
+  dz.addEventListener('drop', e => { const f = e.dataTransfer.files[0]; if (f) calcFile(f); });
+  $('calc-save').onclick = async () => { try { await opsApi('/api/op/costcfg', CALC_CFG || {}); toast('Ставки сохранены'); } catch(e){ toast(e.message); } };
+  $('calc-apply').onclick = async () => {
+    const id = $('calc-ord').value, price = Math.round(calcNum('calc-price')); if (!id) return toast('Нет заказа на проверке');
+    if (price < MIN_PRICE()) return toast(`Цена от ${MIN_PRICE()} AZN`);
+    try { const r = await opsApi('/api/op/act', {id, act:'c', price}); toast(r.note || 'Готово'); $('calc-price').dataset.touched = ''; loadOps(); } catch(e){ toast(e.message); }
+  };
+  $('calc-create').onclick = async () => {
+    const b = {client: $('calc-cl').value.trim(), contact: $('calc-ph').value.trim(), name: $('calc-name').value.trim(), colorName: $('calc-col').value.trim(), link: $('calc-link').value.trim(),
+      mat: $('calc-mat').value, qty: Math.max(1, Math.round(calcNum('calc-need'))), price: Math.round(calcNum('calc-price')), grams: CALC_LAST.grams, hours: CALC_LAST.hours, calc: CALC_LAST, lang};
+    try {
+      const r = await opsApi('/api/op/create', b);
+      const msg = `Здравствуйте! Ваш заказ ${r.id} в Start3D: ${b.name || 'модель'}, ${b.qty} шт., ${b.price} AZN. Оплата и статус печати по ссылке: ${r.url}`;
+      $('calc-out').innerHTML = `<p>✓ Создан заказ <b>${r.id}</b>. Отправьте клиенту:</p><p class="note">${esc(msg)}</p>
+        <button type="button" class="btn-sm" id="calc-copy">📋 Скопировать</button> <a class="btn-sm" href="https://wa.me/${b.contact.replace(/\D/g, '').replace(/^0/, '994')}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">WhatsApp</a>`;
+      $('calc-copy').onclick = () => copyText(msg); loadOps();
+    } catch(e){ toast(e.message); }
+  };
+}
+function calcSetRate(el){ const ks = el.dataset.rate.split('.'), v = Math.max(0, +el.value || 0); CALC_CFG = CALC_CFG || {}; let o = CALC_CFG; ks.slice(0, -1).forEach(k => o = o[k] = o[k] || {}); o[ks[ks.length - 1]] = v; }
+async function calcLoadCfg(){ try { const r = await opsApi('/api/op/costcfg'); if (r.cfg) CALC_CFG = r.cfg; } catch(e){} }
+
 function renderOps(){
   $('ops-login').hidden = !!OPTOK; $('ops-login').textContent = t('ops_need_login');
   $('ops-refresh').hidden = $('ops-logout').hidden = !OPTOK;
@@ -3051,8 +3217,9 @@ function renderOps(){
   if (!OPS){ $('ops-body').innerHTML = '<p class="note">…</p>'; if (Date.now() - opsLoadedAt > 3000) loadOps(); return; }
   const active = OPS.orders.filter(o => !['done','rejected'].includes(o.status));
   const freeNew = OPS.free.filter(a => a.status === 'new').length;
-  $('ops-tabs').innerHTML = [['orders', `Заказы · ${active.length}`], ['printers', 'Принтеры'], ['free', `Розыгрыш${freeNew ? ' · ' + freeNew + ' новых' : ''}`]]
+  $('ops-tabs').innerHTML = [['orders', `Заказы · ${active.length}`], ['printers', 'Принтеры'], ['free', `Розыгрыш${freeNew ? ' · ' + freeNew + ' новых' : ''}`], ['calc', '🧮 Расчёт']]
     .map(([k, l]) => `<button type="button" class="btn-sm" data-tab="${k}" aria-pressed="${opsTab === k}">${l}</button>`).join('');
+  if (opsTab === 'calc'){ if (!$('calc')) calcRender(); else calcFillOrders(); return; } // the calculator keeps its own inputs
   let html = '';
   // print counter: finished prints today / this week / this month / all time
   const S = OPS.stats || {tot:{d:0,w:0,m:0,a:0,fail:0}, by:{}, orders:0};
