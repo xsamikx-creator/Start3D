@@ -447,10 +447,18 @@ async function bridgeStatus(env, req, origin, pid) {
     state: clip(b.state, 16), percent: Math.max(0, Math.min(100, +b.percent || 0)), layer: +b.layer || 0, layers: +b.layers || 0,
     remaining: +b.remaining || 0, error: b.error ? clip(b.error, 120) : null, task: clip(b.task, 80), hours: +b.hours || null, at: now(),
   };
-  const prev = await env.DB.prepare('SELECT status, order_id FROM printers WHERE id=?').bind(pid).first();
+  const prev = (await env.DB.prepare('SELECT status, order_id FROM printers WHERE id=?').bind(pid).first()) || {};
   await env.DB.prepare('INSERT INTO printers(id, status, updated_at) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET status=excluded.status, updated_at=excluded.updated_at')
     .bind(pid, JSON.stringify(st), now()).run();
   const was = JSON.parse(prev?.status || '{}').state;
+  // A print started outside the site (from the slicer or the printer's screen): show it as its own order, so the
+  // printer is "busy" in the panel and the print has a page with progress and camera that can be shared.
+  if (st.state === 'RUNNING') {
+    let cur = prev?.order_id ? await getOrder(env, prev.order_id) : null;
+    if (cur && cur.status !== 'printing' && was !== 'RUNNING') cur = null; // that order already finished: this is a new print
+    if (!cur) prev.order_id = await extOrderStart(env, origin, pid, st);
+    else if (JSON.parse(cur.data || '{}').ext && st.task) { const d = JSON.parse(cur.data || '{}'); if (d.name !== st.task && d.autoName) { d.name = st.task; await setStatus(env, cur.id, { data: JSON.stringify(d) }); } }
+  }
   // every print that ends (with or without an order) goes into the counter on the operators' page
   if (was && was !== st.state && ['FINISH', 'FAILED'].includes(st.state) && ['RUNNING', 'PAUSE', 'PREPARE', 'SLICING'].includes(was))
     await env.DB.prepare('INSERT INTO prints(pid, order_id, state, ended) VALUES(?,?,?,?)').bind(pid, prev?.order_id || null, st.state, now()).run();
@@ -458,7 +466,8 @@ async function bridgeStatus(env, req, origin, pid) {
   if (prev?.order_id && was && was !== st.state && ['FINISH', 'FAILED'].includes(st.state)) {
     const opChat = await kvGet(env, 'operator_chat');
     const o = await getOrder(env, prev.order_id);
-    if (opChat && o && o.status === 'printing') {
+    if (o && o.status === 'printing' && JSON.parse(o.data || '{}').ext) await extOrderEnd(env, pid, o, st);
+    else if (opChat && o && o.status === 'printing') {
       if (st.state === 'FINISH') {
         const r = await tg(env, 'sendMessage', { chat_id: Number(opChat),
           text: `✅ ${printerName(pid)} закончил ${o.id} (${o.client}). Снимите деталь и пришлите 1–3 фото ОТВЕТОМ на это сообщение.`,
@@ -475,6 +484,31 @@ async function bridgeStatus(env, req, origin, pid) {
   // the client's live card in Telegram follows the print (throttled; at once when the state changes)
   if (prev?.order_id && (await kvGet(env, 'wdg:' + prev.order_id))) { const o = await getOrder(env, prev.order_id); if (o) await widgetUpdate(env, origin, o, was !== st.state); }
   return json({ ok: true });
+}
+async function extOrderStart(env, origin, pid, st) {
+  const seq = await env.DB.prepare("INSERT INTO kv(k,v) VALUES('seq','1031') ON CONFLICT(k) DO UPDATE SET v=CAST(v AS INTEGER)+1 RETURNING v").first();
+  const id = 'S3D-' + seq.v, code = rnd(6), t = now();
+  const data = { name: st.task || 'Печать вне сайта', autoName: true, ext: true, printer: pid, qty: 1, mat: '' };
+  await env.DB.prepare(`INSERT INTO orders (id, code, status, client, contact, ch, email, lang, price, lo, hi, data, created_at, updated_at)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(id, code, 'printing', 'Вне сайта', '', 'tg', null, 'ru', null, null, null, JSON.stringify(data), t, t).run();
+  await env.DB.prepare('UPDATE printers SET order_id=? WHERE id=?').bind(id, pid).run();
+  const opChat = await kvGet(env, 'operator_chat');
+  if (opChat) await tg(env, 'sendMessage', { chat_id: Number(opChat), text: `🖨 ${printerName(pid)} печатает вне сайта: «${data.name}» (${id}).\nСмотреть и поделиться: ${orderUrl(env.PUBLIC_ORIGIN || origin, { id, code })}`, link_preview_options: { is_disabled: true } });
+  return id;
+}
+// the outside print ended: it is closed on its own (no photos, no client); a failure is still reported
+async function extOrderEnd(env, pid, o, st) {
+  const d = JSON.parse(o.data || '{}'); d.extEnd = st.state;
+  await freePrinter(env, o.id);
+  await setStatus(env, o.id, { status: 'done', data: JSON.stringify(d) });
+  const opChat = await kvGet(env, 'operator_chat');
+  if (opChat && st.state === 'FAILED') await tg(env, 'sendMessage', { chat_id: Number(opChat), text: `⚠️ ${printerName(pid)}: печать вне сайта «${d.name}» (${o.id}) остановилась с ошибкой${st.error ? ': ' + st.error : ''}.` });
+}
+// a site order is put on a printer that is busy with an outside print: that print's page is closed
+async function closeExtOn(env, pid) {
+  const r = await env.DB.prepare('SELECT order_id FROM printers WHERE id=?').bind(pid).first();
+  const o = r?.order_id && (await getOrder(env, r.order_id));
+  if (o && o.status === 'printing' && JSON.parse(o.data || '{}').ext) { const d = JSON.parse(o.data || '{}'); d.extEnd = 'replaced'; await setStatus(env, o.id, { status: 'done', data: JSON.stringify(d) }); }
 }
 async function bridgeFrame(env, req, pid) {
   if (!PRINTERS.some((p) => p.id === pid)) return json({ error: 'unknown_printer' }, 400);
@@ -1208,11 +1242,12 @@ async function bridgeShot(env, req, pid) {
   const r = await tgForm(env, 'sendPhoto', failed
     ? { chat_id: Number(chat), caption: `⚠️ ${o.id} · ${o.client}: так выглядела печать на ${pn} в момент ошибки (кадр с камеры)`,
         reply_markup: { inline_keyboard: [[{ text: `🔁 Перезапустить на ${pn}`, callback_data: `rr:${d.printer || pid}|${o.id}` }], [{ text: '🖨 На другом принтере', callback_data: `rs:${o.id}` }]] } }
+    : d.ext ? { chat_id: Number(chat), caption: `📷 ${pn}: так закончилась печать вне сайта «${d.name || ''}» (${o.id}). Кадр виден по ссылке на эту печать.` }
     : { chat_id: Number(chat), caption: `📷 ${o.id} · ${o.client}: так закончилась печать на ${pn} (кадр с камеры). Если всё хорошо — можно сразу показать клиенту.`,
         reply_markup: { inline_keyboard: [[{ text: '✅ Показать клиенту', callback_data: `sv:${o.id}` }]] } },
     'photo', new Blob([buf], { type: 'image/jpeg' }), `${o.id}-${failed ? 'error' : 'end'}.jpg`);
   if (!r.ok) return json({ error: 'telegram' }, 502);
-  const ph = r.result.photo || []; d.shot = ph[ph.length - 1]?.file_id; d.shotAt = now(); d.shotFail = failed; delete d.shotPub;
+  const ph = r.result.photo || []; d.shot = ph[ph.length - 1]?.file_id; d.shotAt = now(); d.shotFail = failed; delete d.shotPub; if (d.ext && !failed) d.shotPub = true; // an outside print has no client to wait for
   await setStatus(env, o.id, { data: JSON.stringify(d) });
   return json({ ok: true, order: o.id });
 }
@@ -1461,6 +1496,7 @@ async function opAction(env, origin, o, act, x = {}) {
   else if (act === 'sp' && o.status === 'queue' && PRINTERS.some((p) => p.id === x.pid)) {
     const d = JSON.parse(o.data || '{}'); d.printer = x.pid;
     n = await setStatus(env, id, { status: 'printing', data: JSON.stringify(d) });
+    await closeExtOn(env, x.pid);
     await env.DB.prepare('INSERT INTO printers(id, order_id, updated_at) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET order_id=excluded.order_id').bind(x.pid, id, now()).run();
     await notifyClient(env, origin, n, 'printing'); await widgetSend(env, origin, n); note = `Печать на ${printerName(x.pid)}`;
   }
@@ -1469,6 +1505,7 @@ async function opAction(env, origin, o, act, x = {}) {
     const d = JSON.parse(o.data || '{}'); d.printer = x.pid; d.restarts = (d.restarts || 0) + 1;
     await freePrinter(env, id);
     n = await setStatus(env, id, { status: 'printing', data: JSON.stringify(d) });
+    await closeExtOn(env, x.pid);
     await env.DB.prepare("INSERT INTO printers(id, order_id, status, updated_at) VALUES(?,?,'{}',?) ON CONFLICT(id) DO UPDATE SET order_id=excluded.order_id, status='{}'").bind(x.pid, id, now()).run();
     await notifyClient(env, origin, n, 'restarted'); await widgetUpdate(env, origin, n, true); note = `Перезапуск на ${printerName(x.pid)} · клиенту сообщили`;
   }
@@ -1699,7 +1736,7 @@ async function printStats(env) {
     if (r.state === 'FAILED') { x.fail += r.a; tot.fail += r.a; continue; }
     for (const k of ['d', 'w', 'm', 'a']) { x[k] += r[k] || 0; tot[k] += r[k] || 0; }
   }
-  const done = (await env.DB.prepare("SELECT COUNT(*) AS c FROM orders WHERE status IN ('ready','done')").first())?.c || 0;
+  const done = (await env.DB.prepare("SELECT COUNT(*) AS c FROM orders WHERE status IN ('ready','done') AND json_extract(data,'$.ext') IS NULL").first())?.c || 0;
   return { tot, by, orders: done };
 }
 async function opState(env) {
@@ -1710,7 +1747,7 @@ async function opState(env) {
       name: d.name, mat: d.mat, color: d.color ?? 0, colorName: d.colorName, qty: d.qty || 1, grams: d.grams, hours: d.hours, check: d.check, comment: d.comment, link: d.link, kind: d.kind,
       pub: !!d.pub, urgent: !!d.urgent, deliv: !!d.deliv, student: !!d.student, kids: !!d.kids, disc: d.disc, discPct: d.discPct, nth: d.nth, free: !!d.free, gift: d.gift,
       printer: d.printer || null, files: (d.files || []).map((f) => ({ name: f.name, size: f.size, kind: f.kind })), receipt: !!d.receipt, photos: (d.photos || []).length,
-      accept: d.accept, issueText: d.issueText, created: o.created_at, updated: o.updated_at, code: o.code, note: d.opNote || '', sup: !!d.sup, restarts: d.restarts || 0, shot: d.shotAt || 0, shotFail: !!d.shotFail, shotPub: !!d.shotPub };
+      accept: d.accept, issueText: d.issueText, created: o.created_at, updated: o.updated_at, code: o.code, note: d.opNote || '', sup: !!d.sup, restarts: d.restarts || 0, shot: d.shotAt || 0, shotFail: !!d.shotFail, shotPub: !!d.shotPub, ext: !!d.ext };
   });
   const prs = (await env.DB.prepare('SELECT id, status, order_id, frame_at, updated_at FROM printers').all()).results;
   const printers = [];
