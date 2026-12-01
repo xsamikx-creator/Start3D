@@ -579,6 +579,10 @@ async function bridgeVSeg(env, req, url, pid) {
 const DEFAULT_ROTATE = { 'a1-2': 'ccw' }; // the Imou camera on A2 hangs rotated
 // Which printers have an order that is printing right now (the bridge records video only for those).
 const ago = (t) => { if (!t) return 'никогда'; const s = Math.round((now() - +t) / 1000); return s < 90 ? `${s} с назад` : s < 5400 ? `${Math.round(s / 60)} мин назад` : `${Math.round(s / 3600)} ч назад`; };
+// buttons under /bridge: restart, update (owner), refresh the status in place
+const BRIDGE_KB = { inline_keyboard: [[{ text: '🔄 Перезапустить мост', callback_data: 'br:r' }, { text: '↻ Обновить статус', callback_data: 'br:s' }], [{ text: '⬆️ Установить новую версию', callback_data: 'br:u' }]] };
+const bridgeUpdateText = (u) => `🔐 Обновление моста на компьютере мастерской\nВерсия: ${u.sha.slice(0, 7)} от ${new Date(u.date).toLocaleString('ru-RU', { timeZone: 'Asia/Baku' })}\nАвтор: ${u.author}\nИзменение: ${u.msg}\n\nУстанавливайте, только если это изменение вы ожидали. Мост скачает файлы именно этой версии и сверит их отпечатки (SHA-256).`;
+const bridgeUpdateKb = (u) => ({ inline_keyboard: [[{ text: '✅ Установить эту версию', callback_data: 'bu:' + u.sha.slice(0, 12) }], [{ text: 'Отмена', callback_data: 'bu:-' }]] });
 async function bridgeReport(env) {
   const seen = await kvGet(env, 'bridge_seen'), start = await kvGet(env, 'bridge_start');
   const online = seen && now() - +seen < 30000;
@@ -590,7 +594,6 @@ async function bridgeReport(env) {
     const st = JSON.parse(r?.status || '{}');
     lines.push(`${pr.name}: ${st.state || '—'} (статус ${ago(st.at || r?.updated_at)}), кадр ${ago(r?.frame_at)}${v?.at ? `, видео ${ago(v.at)}` : ''}`);
   }
-  if (online) lines.push('Перезапустить мост: /bridge restart');
   return lines.join('\n');
 }
 // Bridge updates run code on the workshop laptop, so they never happen by themselves: the owner sees the exact commit,
@@ -919,18 +922,17 @@ async function onUpdate(env, u, origin) {
     const r = await tg(env, 'sendWidget', { chat_id: chat.id, html: ORDER_WIDGET.replace('__L__', JSON.stringify(L)), chat_data: data, caption: '🖨 Тестовая карточка заказа' });
     return say(r.ok ? '✅ Telegram принял карточку. Если выше видно только подпись без карточки — ваше приложение Telegram её пока не показывает (обновите его).' : `❌ Telegram не принял карточку: ${r.description || r.error_code}`);
   }
-  const br = text.match(/^\/bridge(?:@\w+)?(?:\s+(restart|update))?$/i);
+  const br = text.replace(/^(\/bridge\w*)@\w+/i, '$1').replace(/^\/bridge_(restart|update)$/i, '/bridge $1').match(/^\/bridge(?:@\w+)?(?:\s+(restart|update))?$/i);
   if (br) {
     if (String(chat.id) !== String(await kvGet(env, 'operator_chat')) && String(from.id) !== String(await adminId(env))) return;
     if (br[1]?.toLowerCase() === 'update') {
       if (String(from.id) !== String(await adminId(env))) return say('Обновлять мост может только владелец.');
       const u = await bridgeUpdateOffer(env);
       if (u.error) return say('⚠️ ' + u.error);
-      return say(`🔐 Обновление моста на компьютере мастерской\nВерсия: ${u.sha.slice(0, 7)} от ${new Date(u.date).toLocaleString('ru-RU', { timeZone: 'Asia/Baku' })}\nАвтор: ${u.author}\nИзменение: ${u.msg}\n\nУстанавливайте, только если это изменение вы ожидали. Мост скачает файлы именно этой версии и сверит их отпечатки (SHA-256).`,
-        { reply_markup: { inline_keyboard: [[{ text: '✅ Установить эту версию', callback_data: 'bu:' + u.sha.slice(0, 12) }], [{ text: 'Отмена', callback_data: 'bu:-' }]] } });
+      return say(bridgeUpdateText(u), { reply_markup: bridgeUpdateKb(u) });
     }
-    if (br[1]) { await kvSet(env, 'bridge_restart', now()); return say('🔄 Команда отправлена: мост перезапустится в течение 10 секунд. Обновить мост: /bridge update (только владелец). Проверить: /bridge'); }
-    return say(await bridgeReport(env));
+    if (br[1]) { await kvSet(env, 'bridge_restart', now()); return say('🔄 Команда отправлена: мост перезапустится в течение 10 секунд. Проверить: /bridge'); }
+    return say(await bridgeReport(env), { reply_markup: BRIDGE_KB });
   }
   const rot = text.match(/^\/rotate(?:@\w+)?(?:\s+(\S+))?(?:\s+(0|ccw|cw|180))?$/i);
   if (rot) {
@@ -1383,6 +1385,20 @@ async function onCallback(env, q, origin) {
     if (opc) await tg(env, 'sendMessage', { chat_id: Number(opc), text: `⚠️ ${id}: владелец номера ${o.contact} ответил в Telegram, что этот заказ не его. Возможно, номер чужой — свяжитесь с клиентом другим способом или отклоните заказ.` });
     return answer('Спасибо, мы проверим');
   }
+  if (act === 'br') { // the buttons under /bridge
+    const owner = String(q.from.id) === String(await adminId(env));
+    if (!owner && String(q.message?.chat?.id) !== String(await kvGet(env, 'operator_chat'))) return answer('Нет доступа');
+    if (id === 'r') { await kvSet(env, 'bridge_restart', now()); await tg(env, 'editMessageText', { chat_id: q.message.chat.id, message_id: q.message.message_id, text: (await bridgeReport(env)) + '\n\n🔄 Перезапуск отправлен — мост перезапустится в течение 10 секунд. Нажмите «Обновить статус» через полминуты.', reply_markup: BRIDGE_KB }); return answer('Мост перезапускается'); }
+    if (id === 's') { await tg(env, 'editMessageText', { chat_id: q.message.chat.id, message_id: q.message.message_id, text: (await bridgeReport(env)) + `\n\nобновлено ${new Date().toLocaleTimeString('ru-RU', { timeZone: 'Asia/Baku', hour: '2-digit', minute: '2-digit', second: '2-digit' })}`, reply_markup: BRIDGE_KB }); return answer(''); }
+    if (id === 'u') {
+      if (!owner) return answer('Обновлять мост может только владелец');
+      const u = await bridgeUpdateOffer(env);
+      if (u.error) return answer('⚠️ ' + u.error);
+      await tg(env, 'sendMessage', { chat_id: q.message.chat.id, text: bridgeUpdateText(u), reply_markup: bridgeUpdateKb(u) });
+      return answer('');
+    }
+    return answer('');
+  }
   if (act === 'bu') { // owner approved (or cancelled) a bridge update
     if (String(q.from.id) !== String(await adminId(env))) return answer('Только владелец');
     const pend = JSON.parse((await kvGet(env, 'bridge_upd_pending')) || 'null');
@@ -1551,14 +1567,15 @@ async function ensureWebhook(env, origin) {
   await kvSet(env, 'webhook', key);
 }
 // The "/" menu: clients see their two commands; the operators' group and the owner's private chat see every command.
-const CMDS_V = '4';
+const CMDS_V = '5';
 const CLIENT_CMDS = [{ command: 'orders', description: 'Мои заказы' }, { command: 'me', description: 'Мой номер в боте' }];
 const OP_CMDS = [
   { command: 'panel', description: 'Вход в панель оператора на сайте' },
+  { command: 'bridge', description: 'Мост: состояние (с кнопками)' },
+  { command: 'bridge_restart', description: 'Перезапустить мост' },
   { command: 'cam', description: 'Камеры принтеров' },
   { command: 'camto', description: 'Перенести камеру на принтер: /camto k2' },
   { command: 'rotate', description: 'Поворот камеры: /rotate k2 cw' },
-  { command: 'bridge', description: 'Мост: состояние; /bridge restart — перезапуск' },
   { command: 'draw', description: 'Розыгрыш бесплатной печати сейчас' },
   { command: 'logout_all', description: 'Выйти из панели на всех устройствах' },
   { command: 'id', description: 'Telegram ID и ID чата' },
