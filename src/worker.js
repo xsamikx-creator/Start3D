@@ -649,9 +649,27 @@ async function swapA1Ids(env) {
     env.DB.prepare("UPDATE kv SET k='rotate:a1-2' WHERE k='rotate:__a1'"),
   ]);
 }
+// Every 5 minutes: if the bridge on the workshop laptop has gone quiet, tell the operators once; and once more when it's back.
+const BRIDGE_LOST_MS = 5 * 60e3;
+const bakuTime = (t) => new Date(t).toLocaleTimeString('ru-RU', { timeZone: 'Asia/Baku', hour: '2-digit', minute: '2-digit' });
+async function bridgeWatch(env) {
+  const seen = +(await kvGet(env, 'bridge_seen')) || 0, down = await kvGet(env, 'bridge_down');
+  if (!seen || down || now() - seen < BRIDGE_LOST_MS) return;
+  await kvSet(env, 'bridge_down', String(seen));
+  const chat = await kvGet(env, 'operator_chat'); if (!chat) return;
+  const busy = (await env.DB.prepare("SELECT p.id, o.id AS oid FROM printers p JOIN orders o ON o.id = p.order_id WHERE o.status='printing'").all()).results;
+  await tg(env, 'sendMessage', { chat_id: Number(chat), text: `⚠️ Мост не на связи с ${bakuTime(seen)} — ноутбук уснул, выключен или пропал интернет.\n${busy.length ? `Сейчас печатается: ${busy.map((r) => `${printerName(r.id)} (${r.oid})`).join(', ')} — клиенты не видят прогресс и камеру.\n` : ''}Разбудите ноутбук или проверьте интернет; мост подключится сам. Если окно моста закрыто — запустите start.bat.` });
+}
+async function bridgeBack(env) {
+  const down = await kvGet(env, 'bridge_down'); if (!down) return;
+  await env.DB.prepare("DELETE FROM kv WHERE k='bridge_down'").run();
+  const chat = await kvGet(env, 'operator_chat');
+  if (chat) await tg(env, 'sendMessage', { chat_id: Number(chat), text: `✅ Мост снова на связи (не было ${Math.max(1, Math.round((now() - +down) / 60e3))} мин).` });
+}
 async function bridgeBusy(env, req) {
   await swapA1Ids(env);
   await kvSet(env, 'bridge_seen', now());
+  await bridgeBack(env);
   // a new bridge instance: remember when the server first saw it (server clock, the laptop's clock may differ)
   const bs = req?.headers.get('x-bridge-start') || '';
   if (bs && bs !== (await kvGet(env, 'bridge_inst'))) { await kvSet(env, 'bridge_inst', bs); await kvSet(env, 'bridge_start', now()); }
@@ -1878,6 +1896,7 @@ export default {
   async scheduled(ev, env, ctx) {
     await init(env);
     const origin = String(env.PUBLIC_ORIGIN || '').replace(/\/$/, '') || (await kvGet(env, 'origin')) || 'https://start3d.az';
+    if (ev.cron === '*/5 * * * *') return ctx.waitUntil(bridgeWatch(env).catch((e) => console.error('watch', e)));
     ctx.waitUntil(drawFree(env, origin, bakuDay(Date.now()), false).catch((e) => console.error('draw', e)));
   },
   async fetch(req, env, ctx) {
