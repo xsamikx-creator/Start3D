@@ -279,6 +279,7 @@ function opText(o) {
     `${esc(d.name || '—')} · ${esc(d.mat || '')} ${esc(d.colorName || '')} · ${d.qty || 1} шт.`,
     d.grams ? `≈ ${Math.round(d.grams)} г · ≈ ${(d.hours || 0).toFixed(1)} ч` : '',
     d.check ? `Проверка: ${esc(d.check)}` : '',
+    d.scale ? `📐 <b>Масштаб ${d.scale}%</b> (равномерно по всем осям) — большая сторона ≈ ${d.sizeMm} мм. Файл загружен в исходном размере: задайте масштаб в слайсере.` : '',
     d.byOp ? `🧮 Создал оператор ${esc(d.byOp)} по расчёту из слайсера: ${d.grams || 0} г, ${d.hours || 0} ч${d.calc?.cost ? `, себестоимость ≈ ${d.calc.cost} AZN` : ''}` : '',
     d.link ? `🔗 <a href="${esc(d.link).replace(/"/g, '&quot;')}">Модель по ссылке</a> — скачайте, проверьте лицензию (модели с запретом коммерческого использования за деньги печатать нельзя)` : '',
     d.comment ? `Комментарий: «${esc(d.comment)}»` : '',
@@ -357,6 +358,7 @@ async function createOrder(env, req, origin) {
   const data = {
     name: clip(b.name, 80), mat: ['PLA', 'PETG', 'ABS', 'ASA', 'TPU'].includes(b.mat) ? b.mat : 'PLA', colorName: clip(b.colorName, 20), color: Math.max(0, Math.min(6, +b.color || 0)), layers: Math.max(1, Math.min(5000, +b.layers || 200)), qty: Math.max(1, Math.min(500, +b.qty || 1)), sup: !!b.sup,
     grams: +b.grams || 0, hours: +b.hours || 0, check: clip(b.check, 200), comment: clip(b.comment, 500),
+    scale: +b.scale > 0 && +b.scale <= 1000 ? Math.round(+b.scale * 10) / 10 : 0, sizeMm: Math.max(0, Math.min(5000, Math.round(+b.sizeMm || 0))),
     pub: !!b.pub, copy: !!b.copy, gift: b.gift ? clip(b.gift, 16) : null, urgent: !!b.urgent, student: !!b.student, kids: !!b.kids,
     disc: clip(b.disc, 120) || null, discPct: Math.max(0, Math.min(30, Math.round(+b.discPct || 0))), phone9: normPhone(contact),
     deliv: !!b.deliv, kind: ['photo', 'link'].includes(b.kind) ? b.kind : 'file', file: clip(b.file, 120),

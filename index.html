@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com 'sha256-9a9Iek3CBswFk6w8Le8wrVJPU8x7ahOIy+7Max4S2P0=' 'sha256-4CRUs7Hc69nroBlARbHdoZExg3tF2mixuP2bCcHlyLM='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com 'sha256-9a9Iek3CBswFk6w8Le8wrVJPU8x7ahOIy+7Max4S2P0=' 'sha256-YY2qVx1pzdY++pNZcBnJrq87jUkOQWzqv0Z4xX8/MFw='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
 <script>/* old copies of the site (GitHub Pages, workers.dev) open the real one */ if (/github\.io$|workers\.dev$/i.test(location.hostname)) location.replace("https://start3d.az/" + location.hash);</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#10162B">
@@ -132,6 +132,10 @@ textarea{min-height:70px;resize:vertical}
 .viewer{aspect-ratio:16/10;border-radius:12px;background:var(--bg);border:1px solid var(--line);position:relative;overflow:hidden;cursor:grab;touch-action:none}
 .viewer canvas{width:100%;height:100%;display:block}
 .viewer .vhint{position:absolute;bottom:8px;right:10px;font-size:11.5px;color:var(--muted);font-family:var(--f-mono)}
+.scale-box{margin-top:10px;padding:12px;border:1px solid var(--line);border-radius:14px;display:grid;gap:8px}.scale-head{display:grid;gap:2px}
+.scale-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center}.scale-row input[type=range]{width:100%;accent-color:#FF982F}
+.scale-num{display:flex;align-items:center;gap:4px;font-size:12.5px}.scale-num input{width:84px}.scale-btns{display:flex;flex-wrap:wrap;gap:6px}#sc-note:empty{display:none}
+@media(max-width:520px){.scale-row{grid-template-columns:1fr 1fr}.scale-row input[type=range]{grid-column:1/-1}}
 .viewer .vdims{position:absolute;left:10px;top:10px;display:flex;gap:6px;flex-wrap:wrap;font:600 11.5px var(--f-mono)}
 .viewer .vdims span{padding:3px 7px;border-radius:7px;background:rgba(10,14,30,.72);color:#E9EDF6;border:1px solid rgba(255,255,255,.1)}
 .viewer .vdims i{font-style:normal;margin-right:4px}
@@ -788,6 +792,12 @@ html .lang-pr .langs button[aria-pressed="true"]{background:rgba(255,255,255,.08
           <span class="note" id="drop-sub" data-i="drop_s"></span>
         </label>
         <div class="viewer" id="viewer" hidden><canvas id="v-canvas"></canvas><div class="vdims" id="v-dims"></div><div class="vwarn" id="v-warn"></div><div class="vtools"><button type="button" id="v-over" aria-pressed="true" hidden data-i="v_over"></button><button type="button" id="v-bg" aria-label="Background" title="Фон"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 1.5a6.5 6.5 0 0 1 0 13z" fill="currentColor"/></svg></button><button type="button" id="v-reset" aria-label="Reset">⟲</button></div><span class="vhint" data-i="drag"></span></div>
+        <div class="scale-box" id="scale-box" hidden>
+          <div class="scale-head"><b data-i="sc_title"></b><span class="note" data-i="sc_hint"></span></div>
+          <div class="scale-row"><input type="range" id="sc-range" min="0" max="1000" step="1" aria-label="%"><label class="scale-num"><input type="number" id="sc-pct" min="1" max="1000" step="1"><span>%</span></label><label class="scale-num"><input type="number" id="sc-mm" min="1" max="2000" step="1"><span data-i="sc_mm"></span></label></div>
+          <div class="scale-btns"><button type="button" class="btn-sm" data-sc="1">100%</button><button type="button" class="btn-sm" data-fit="340" data-i="sc_k2"></button><button type="button" class="btn-sm" data-fit="250" data-i="sc_a1"></button><button type="button" class="btn-sm" data-sc="10" data-i="sc_cm" hidden></button><button type="button" class="btn-sm" data-sc="25.4" data-i="sc_in" hidden></button></div>
+          <p class="note" id="sc-note"></p>
+        </div>
         <button type="button" class="btn-ghost" id="sample-btn" data-i="sample_btn"></button>
       </div>
       <div id="link-block" class="form" hidden>
@@ -1214,6 +1224,16 @@ drag:['fırlat · yaxınlaşdır','вращайте · приближайте','
 v_over:['Asılı yerlər','Нависания','Нависання','Overhangs'],
 v_sup:['Dəstək lazımdır: səthin ~{p}% asılıdır (narıncı)','Нужны поддержки: ~{p}% поверхности нависает (оранжевым)','Потрібні підтримки: ~{p}% поверхні нависає (помаранчевим)','Needs supports: ~{p}% of the surface overhangs (orange)'],
 v_k2:['A1 masasından böyükdür — K2 Plus-da çap edəcəyik','Больше стола A1 — напечатаем на K2 Plus','Більше столу A1 — надрукуємо на K2 Plus','Larger than the A1 bed — we will print on the K2 Plus'],
+sc_title:['Ölçü (bütün oxlar üzrə bərabər)','Размер (равномерно по всем осям)','Розмір (рівномірно по всіх осях)','Size (uniform on all axes)'],
+sc_hint:['Modeli böyüdün və ya kiçildin — qiymət dərhal yenilənir','Увеличьте или уменьшите модель — цена пересчитается сразу','Збільште або зменште модель — ціна перерахується одразу','Make the model bigger or smaller — the price updates at once'],
+sc_mm:['mm (maks.)','мм (макс.)','мм (макс.)','mm (max)'],
+sc_k2:['K2-yə sığdır (340 mm)','Вписать в K2 (340 мм)','Вписати в K2 (340 мм)','Fit K2 (340 mm)'],
+sc_a1:['A1-ə sığdır (250 mm)','Вписать в A1 (250 мм)','Вписати в A1 (250 мм)','Fit A1 (250 mm)'],
+sc_cm:['Faylda santimetrlər (×10)','В файле сантиметры (×10)','У файлі сантиметри (×10)','File is in centimetres (×10)'],
+sc_in:['Faylda düymlər (×25.4)','В файле дюймы (×25.4)','У файлі дюйми (×25.4)','File is in inches (×25.4)'],
+sc_auto:['Model {n} mm idi — masamızdan böyükdür, ona görə {m} mm-ə kiçiltdik. İstəsəniz dəyişin.','Модель была {n} мм — больше нашего стола, поэтому уменьшили до {m} мм. Можно поменять.','Модель була {n} мм — більша за наш стіл, тому зменшили до {m} мм. Можна змінити.','The model was {n} mm — bigger than our bed, so we scaled it to {m} mm. You can change it.'],
+sc_tiny:['Model çox kiçikdir ({n} mm) — bəlkə fayl santimetr və ya düymlədir?','Модель очень маленькая ({n} мм) — возможно, в файле сантиметры или дюймы?','Модель дуже маленька ({n} мм) — можливо, у файлі сантиметри чи дюйми?','The model is very small ({n} mm) — maybe the file is in centimetres or inches?'],
+sc_orig:['Orijinal: {n} mm · indi: {m}%','Оригинал: {n} мм · сейчас: {m}%','Оригінал: {n} мм · зараз: {m}%','Original: {n} mm · now: {m}%'],
 v_big:['{n} mm — ən böyük masamızdan böyükdür, hissələrə bölmək lazımdır','{n} мм — больше нашего самого большого стола, нужно разрезать на части','{n} мм — більше нашого найбільшого столу, треба розрізати на частини','{n} mm — larger than our biggest bed, needs to be split'],
 v_thin:['Çox nazik divar: 1,2 mm-dən az','Очень тонко: меньше 1,2 мм','Дуже тонко: менше 1,2 мм','Very thin: under 1.2 mm'],
 v_ok:['Model çapa hazırdır','Модель готова к печати','Модель готова до друку','Model is ready to print'],
@@ -1280,7 +1300,7 @@ r_dense:['çox sıx şəbəkə','очень плотная сетка','дуже
 r_manual:['əl ilə hesab','ручной расчёт','ручний розрахунок','manual pricing'],
 r_model:['foto üzrə modelləşdirmə','моделирование по фото','моделювання за фото','modelling from photos'],
 r_nostock:['rəng anbarda yoxdur','цвета нет на складе','кольору немає на складі','colour out of stock'],
-too_big:['Ən böyük tərəf {n} mm, maksimum isə 350 mm. Operator modeli hissələrə bölə bilər — şərhdə yazın.','Самая большая сторона {n} мм, а максимум 350 мм. Оператор может разрезать модель — напишите в комментарии.','Найбільша сторона {n} мм, а максимум 350 мм. Оператор може розрізати модель — напишіть у коментарі.','The longest side is {n} mm and our maximum is 350 mm. An operator can split the model; say so in the comment.'],
+too_big:['Ən böyük tərəf {n} mm, maksimum isə 350 mm. Yuxarıdakı sürgü ilə modeli kiçildin və ya operator onu hissələrə bölsün — şərhdə yazın.','Самая большая сторона {n} мм, а максимум 350 мм. Уменьшите модель ползунком выше — или оператор разрежет её на части, напишите в комментарии.','Найбільша сторона {n} мм, а максимум 350 мм. Зменште модель повзунком вище — або оператор розріже її на частини, напишіть у коментарі.','The longest side is {n} mm and our maximum is 350 mm. Scale the model down with the slider above, or an operator can split it; say so in the comment.'],
 sp_file:['Fayl','Файл','Файл','File'],
 sp_size:['Ölçülər','Габариты','Габарити','Size'],
 sp_mass:['Kütlə, 1 əd.','Масса, 1 шт.','Маса, 1 шт.','Weight, 1 pc'],
@@ -1611,7 +1631,7 @@ const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch
 const P = id => PRINTER_DEF.find(p => p.id === id);
 const PS = id => S.printers.find(p => p.id === id);
 const O = id => S.orders.find(o => o.id === id);
-const form = {kind:'file', color:0, quality:'std', infill:'30', urgent:'0', deliv:'0', vis:'private', notify:'tg', model:null, photos:[]};
+const form = {kind:'file', color:0, quality:'std', infill:'30', urgent:'0', deliv:'0', vis:'private', notify:'tg', model:null, photos:[], scale:1};
 
 /* ---------- helpers ---------- */
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -1893,7 +1913,7 @@ async function detectServer(){
 }
 const serverBody = (o, extra) => Object.assign({client:o.client, contact:o.contact, ch:o.ch, email:o.email, name:o.name, mat:o.mat, color:o.color, colorName:colorName(o.color),
   qty:o.qty, grams:o.grams, hours:o.hours, layers:o.layers, lo:o.lo, hi:o.hi, check:o.check, comment:o.comment, pub:o.pub, copy:o.copy,
-  gift:o.gift && o.gift.to, sup:!!o.sup, urgent:o.urgent, student:o.student, kids:o.kids, disc:o.discName || '', discPct:o.disc || 0, deliv:o.deliv, kind:o.kind, file:o.file, link:o.link, lang}, extra || {});
+  gift:o.gift && o.gift.to, scale:o.scale || 0, sizeMm:o.sizeMm || 0, sup:!!o.sup, urgent:o.urgent, student:o.student, kids:o.kids, disc:o.discName || '', discPct:o.disc || 0, deliv:o.deliv, kind:o.kind, file:o.file, link:o.link, lang}, extra || {});
 // Upload a file to the order (model, reference photo or receipt) with progress; the server forwards it to the operators.
 function uploadToOrder(o, path, file, onProgress){
   return new Promise((resolve) => {
@@ -2089,6 +2109,35 @@ function discounts(){
   return {list, best, total: best ? Math.min(30, best[1]) : 0};
 }
 
+/* ---------- uniform scale: the model's size can be changed on all axes at once, the price follows ---------- */
+const SC_MIN = .01, SC_MAX = 10;
+const scaled = m => { if (!m || m.manual || !m.x) return m; const k = form.scale || 1; return Object.assign({}, m, {x: m.x * k, y: m.y * k, z: m.z * k, volCm3: m.volCm3 * k * k * k}); };
+const scPos = k => Math.round(Math.log(k / SC_MIN) / Math.log(SC_MAX / SC_MIN) * 1000), scFromPos = v => SC_MIN * Math.pow(SC_MAX / SC_MIN, v / 1000);
+function setScale(k, auto){
+  const m = form.model; if (!m || m.manual) return;
+  form.scale = Math.max(SC_MIN, Math.min(SC_MAX, k)); form.scaleAuto = !!auto;
+  const sm = scaled(m), max0 = Math.max(m.x, m.y, m.z), mx = Math.max(sm.x, sm.y, sm.z);
+  $('sc-range').value = scPos(form.scale);
+  if (document.activeElement !== $('sc-pct')) $('sc-pct').value = +(form.scale * 100).toFixed(form.scale < .1 ? 1 : 0);
+  if (document.activeElement !== $('sc-mm')) $('sc-mm').value = Math.round(mx);
+  const tiny = max0 < 15 && Math.abs(form.scale - 1) < .001;
+  document.querySelectorAll('#scale-box [data-sc="10"], #scale-box [data-sc="25.4"]').forEach(b => b.hidden = !(max0 < 15));
+  $('sc-note').textContent = auto ? t('sc_auto', {n: max0.toFixed(0), m: mx.toFixed(0)}) : tiny ? t('sc_tiny', {n: max0.toFixed(1)}) : Math.abs(form.scale - 1) > .001 ? t('sc_orig', {n: max0.toFixed(0), m: +(form.scale * 100).toFixed(1)}) : '';
+  if (V.mesh){ V.mesh.scale.setScalar(form.scale); V.h = Math.max(sm.z, 20); V.dist = Math.max(160, (V.baseR || 100) * form.scale * 3.2); }
+  viewerInfo(sm); renderQuote();
+}
+function scaleInit(m){
+  $('scale-box').hidden = !m || m.manual || !m.x;
+  if ($('scale-box').hidden) return;
+  const max = Math.max(m.x, m.y, m.z);
+  if (max > 345) setScale(340 / max, true); else setScale(1);
+}
+$('sc-range').addEventListener('input', e => setScale(scFromPos(+e.target.value)));
+$('sc-pct').addEventListener('input', e => { const v = +e.target.value; if (v > 0) setScale(v / 100); });
+$('sc-mm').addEventListener('input', e => { const m = form.model, v = +e.target.value; if (m && v > 0) setScale(v / Math.max(m.x, m.y, m.z)); });
+$('scale-box').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || !form.model) return; const m = form.model;
+  if (b.dataset.sc) setScale(+b.dataset.sc); else if (b.dataset.fit) setScale(+b.dataset.fit / Math.max(m.x, m.y, m.z)); });
+
 /* ---------- pricing ---------- */
 function compute(m){
   const st = S.settings, mat = $('f-mat').value, qty = Math.max(1, Math.min(QTY_MAX, Math.round(+$('f-qty').value || 1)));
@@ -2119,7 +2168,7 @@ const SITES = {'makerworld.com':'MakerWorld','printables.com':'Printables','thin
 function linkInfo(v){ try { const u = new URL(v.trim()); if (!/^https?:$/.test(u.protocol)) return null; const h = u.hostname.replace(/^www\./,''); const k = Object.keys(SITES).find(d => h === d || h.endsWith('.' + d)); return {url:u.href, site:k ? SITES[k] : h}; } catch(e){ return null; } }
 function renderQuote(){
   try { quickSum(); } catch(e){}
-  const out = $('quote-out'), m = form.model;
+  const out = $('quote-out'), m = scaled(form.model);
   if (form.kind === 'link'){
     const li = linkInfo($('f-link').value);
     out.innerHTML = `<p class="label">${t('quote_label')}</p><div class="price muted">— <small>AZN</small></div>${li ? `<span class="pill info wrap">${esc(li.site)}</span>` : ''}<p>${t('link_quote')}</p>${discHtml(discounts())}${placeHtml()}`;
@@ -2169,7 +2218,7 @@ function bindPlace(q){
     if (!$('f-cname').value.trim()) return fail('need_name', $('f-cname'));
     if (!contactOk($('f-phone').value)) return fail('need_contact', $('f-phone'));
     if (form.notify === 'email' && !emailOk($('f-email').value)) return fail('need_email', $('f-email'));
-    const m = form.model || {}, id = 'S3D-' + S.seq, d = discounts();
+    const m = scaled(form.model) || {}, id = 'S3D-' + S.seq, d = discounts(), scalePct = form.model && !form.model.manual && Math.abs((form.scale || 1) - 1) > .001 ? +((form.scale || 1) * 100).toFixed(1) : 0;
     const gift = $('f-gift').checked && $('f-gift-to').value.trim() ? {to:$('f-gift-to').value.trim().slice(0,16)} : null;
     const o = {
       id, name: $('f-name').value.trim() || (li ? `${li.site}: ${t('r_link')}` : m.file ? m.file.replace(/\.[^.]+$/,'') : t('r_model')), link: li ? li.url : undefined,
@@ -2179,7 +2228,8 @@ function bindPlace(q){
       lo: q ? q.lo : null, hi: q ? q.hi : null, sup: q ? !!q.sup : false, status:'review', progress:0, deliv:+form.deliv, mine:true,
       pub: form.vis === 'public', copy: form.vis === 'public' && $('f-copy').checked, gift, urgent: form.urgent === '1',
       student: $('f-student').checked, kids: $('f-kids').checked, disc: d.total, discName: d.best ? d.best[0] : '', kind: form.kind,
-      check: li ? `${t('r_link')} · ${li.site}` : form.kind === 'photo' ? `${t('r_model')} · ${form.photos.length} foto · ${$('f-dims').value}` : q ? (q.reasons.length ? q.reasons.map(r=>t(r)).join(', ') : 'OK') : t('r_manual'),
+      check: li ? `${t('r_link')} · ${li.site}` : form.kind === 'photo' ? `${t('r_model')} · ${form.photos.length} foto · ${$('f-dims').value}` : (q ? (q.reasons.length ? q.reasons.map(r=>t(r)).join(', ') : 'OK') : t('r_manual')) + (scalePct ? ` · масштаб ${scalePct}%` : ''),
+      scale: scalePct, sizeMm: scalePct ? Math.round(Math.max(m.x, m.y, m.z)) : 0,
       comment: $('f-comment').value.trim(), file: m.file, z: m.z, shape: m.lathe ? 'pot' : undefined, created: Date.now(), notifs: [], react:{fire:0,clap:0,wow:0}
     };
     $('place').disabled = true;
@@ -2231,12 +2281,12 @@ function loadFile(f){
     if (!looksStl && !other){ say(f.name, t('bad_ext')); return; }
     // the original file, uploaded to the operators after the order is created (an STL always keeps a .stl name)
     form.modelFile = looksStl && !/\.stl$/i.test(f.name) ? new File([f], f.name.replace(/\.txt$/i, '').replace(/(\.stl)?$/i, '.stl'), {type: f.type}) : f;
-    if (!looksStl){ form.model = {file:f.name, manual:true}; say(f.name, t('manual_quote')); $('viewer').hidden = true; renderQuote(); return; }
+    if (!looksStl){ form.model = {file:f.name, manual:true}; form.scale = 1; say(f.name, t('manual_quote')); $('viewer').hidden = true; $('scale-box').hidden = true; renderQuote(); return; }
     try {
       const m = parseSTL(buf); m.file = f.name; form.model = m;
       say(f.name, `${m.tris.toLocaleString()} △ · ${m.volCm3.toFixed(1)} cm³`);
       if (!$('f-name').value) $('f-name').value = f.name.replace(/\.stl(\.txt)?$/i,'');
-      showModel(m); renderQuote();
+      form.scale = 1; showModel(m); scaleInit(m); renderQuote();
     } catch(e){ say(f.name, t('t_bad_file')); toast(t('t_bad_file')); }
   };
   r.readAsArrayBuffer(f);
@@ -2323,7 +2373,7 @@ function showModel(m){
   const oh = m.lathe ? {flags:null, ratio:0, area:0} : overhangs(geo.getAttribute('position').array);
   V.mesh.userData.over = oh.flags; m.support = oh.area > 25 && oh.ratio > .01; m.overRatio = oh.ratio;
   geo.computeBoundingSphere();
-  V.h = Math.max(m.z, 20); V.dist = Math.max(160, geo.boundingSphere.radius * 3.2); V.yaw = .6; V.pitch = .42; V.zoom = 1;
+  V.baseR = geo.boundingSphere.radius; V.h = Math.max(m.z, 20); V.dist = Math.max(160, geo.boundingSphere.radius * 3.2); V.yaw = .6; V.pitch = .42; V.zoom = 1;
   $('v-over').hidden = !m.support;
   paintModel(); viewerInfo(m);
 }
@@ -2423,7 +2473,7 @@ const drop = $('drop');
 drop.addEventListener('drop', e => loadFile(e.dataTransfer.files[0]));
 $('sample-btn').onclick = () => {
   const m = {file:'desk-planter.stl', x:96, y:96, z:110, volCm3:96, tris:18432, lathe:true};
-  form.model = m; form.modelFile = null; $('f-name').value = t('cat_pot');
+  form.model = m; form.modelFile = null; form.scale = 1; $('scale-box').hidden = true; $('f-name').value = t('cat_pot');
   $('drop-title').textContent = 'desk-planter.stl'; $('drop-sub').textContent = '18 432 △ · 96 cm³';
   showModel(m); renderQuote();
 };
