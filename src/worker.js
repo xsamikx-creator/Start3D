@@ -495,7 +495,7 @@ async function extOrderStart(env, origin, pid, st) {
     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(id, code, 'printing', 'Вне сайта', '', 'tg', null, 'ru', null, null, null, JSON.stringify(data), t, t).run();
   await env.DB.prepare('UPDATE printers SET order_id=? WHERE id=?').bind(id, pid).run();
   const opChat = await kvGet(env, 'operator_chat');
-  if (opChat) await tg(env, 'sendMessage', { chat_id: Number(opChat), text: `🖨 ${printerName(pid)} печатает вне сайта: «${data.name}» (${id}).\nСмотреть и поделиться: ${orderUrl(env.PUBLIC_ORIGIN || origin, { id, code })}`, link_preview_options: { is_disabled: true } });
+  if (opChat) await tg(env, 'sendMessage', { chat_id: Number(opChat), text: `🖨 ${printerName(pid)} печатает вне сайта: «${data.name}» (${id}).\nСмотреть и поделиться: ${orderUrl(env.PUBLIC_ORIGIN || origin, { id, code })}\nЕсли это печать заказа с сайта — нажмите в его карточке «Печать началась» и выберите ${printerName(pid)}: печать привяжется к заказу вместе с прогрессом, камерой и таймлапсом.`, link_preview_options: { is_disabled: true } });
   return id;
 }
 // the outside print ended: it is closed on its own (no photos, no client); a failure is still reported
@@ -507,10 +507,15 @@ async function extOrderEnd(env, pid, o, st) {
   if (opChat && st.state === 'FAILED') await tg(env, 'sendMessage', { chat_id: Number(opChat), text: `⚠️ ${printerName(pid)}: печать вне сайта «${d.name}» (${o.id}) остановилась с ошибкой${st.error ? ': ' + st.error : ''}.` });
 }
 // a site order is put on a printer that is busy with an outside print: that print's page is closed
-async function closeExtOn(env, pid) {
+async function closeExtOn(env, pid, newId) {
   const r = await env.DB.prepare('SELECT order_id FROM printers WHERE id=?').bind(pid).first();
   const o = r?.order_id && (await getOrder(env, r.order_id));
-  if (o && o.status === 'printing' && JSON.parse(o.data || '{}').ext) { const d = JSON.parse(o.data || '{}'); d.extEnd = 'replaced'; await setStatus(env, o.id, { status: 'done', data: JSON.stringify(d) }); }
+  if (o && o.status === 'printing' && JSON.parse(o.data || '{}').ext) { const d = JSON.parse(o.data || '{}'); d.extEnd = 'replaced'; d.movedTo = newId || null; await setStatus(env, o.id, { status: 'done', data: JSON.stringify(d) }); }
+}
+// an outside print that was linked to a site order: its recordings belong to that order
+async function followMoved(env, o) {
+  const to = o && JSON.parse(o.data || '{}').movedTo;
+  return to ? (await getOrder(env, to)) || o : o;
 }
 async function bridgeFrame(env, req, pid) {
   if (!PRINTERS.some((p) => p.id === pid)) return json({ error: 'unknown_printer' }, 400);
@@ -1210,6 +1215,7 @@ async function bridgeTl(env, req, url, pid) {
   let o = null; const want = clip(q('order'), 20);
   if (want){ const x = await getOrder(env, want), xp = x && JSON.parse(x.data || '{}').printer; if (x && (xp === pid || (xp && (await camSrc(env, xp)) === pid))) o = x; }
   if (!o){ const pr = await env.DB.prepare('SELECT order_id FROM printers WHERE id=?').bind(pid).first(); if (pr?.order_id) o = await getOrder(env, pr.order_id); }
+  o = await followMoved(env, o);
   if (!o && started) o = await env.DB.prepare("SELECT * FROM orders WHERE json_extract(data,'$.printer')=? AND status IN ('printing','post','ready','done') AND updated_at >= ? ORDER BY updated_at DESC LIMIT 1").bind(pid, started - 3600e3).first();
   const mins = started ? Math.round((ended - started) / 60000) : 0;
   const caption = `🎞 Таймлапс ${o ? `${o.id} · ${o.client}` : '(без заказа)'} · ${printerName(pid)}${task ? ' · ' + task : ''}${mins ? ` · ${Math.floor(mins / 60)} ч ${mins % 60} мин печати` : ''}${state === 'FAILED' ? ' · ⚠️ печать прервана' : ''}`;
@@ -1239,6 +1245,7 @@ async function bridgeShot(env, req, pid) {
   let o = null; const want = clip(req.headers.get('x-order') || '', 20);
   if (want) { const x = await getOrder(env, want), xp = x && JSON.parse(x.data || '{}').printer; if (x && (xp === pid || (xp && (await camSrc(env, xp)) === pid))) o = x; }
   if (!o) { const pr = await env.DB.prepare('SELECT order_id FROM printers WHERE id=?').bind(pid).first(); if (pr?.order_id) o = await getOrder(env, pr.order_id); }
+  o = await followMoved(env, o);
   if (!o || !['printing', 'post', 'ready', 'done'].includes(o.status)) return json({ ok: true, order: null });
   const chat = await kvGet(env, 'operator_chat');
   if (!chat) return json({ error: 'no_chat' }, 503);
@@ -1454,10 +1461,11 @@ async function onCallback(env, q, origin) {
   }
   if (act === 'bk') { await refreshOperatorMsg(env, o); await tg(env, 'editMessageReplyMarkup', { chat_id: q.message.chat.id, message_id: q.message.message_id, reply_markup: { inline_keyboard: opButtons(o) } }); return answer(''); }
   if (act === 's' && o.status === 'queue') {
-    const busy = await env.DB.prepare('SELECT id, order_id FROM printers WHERE order_id IS NOT NULL').all();
+    const busy = await env.DB.prepare("SELECT p.id, p.order_id, json_extract(o.data,'$.ext') AS ext, o.status AS st FROM printers p LEFT JOIN orders o ON o.id = p.order_id WHERE p.order_id IS NOT NULL").all();
     const rows = PRINTERS.map((p) => {
       const b = busy.results.find((r) => r.id === p.id);
-      return [{ text: `🖨 ${p.name}${b ? ' · занят ' + b.order_id : ''}`, callback_data: `sp:${p.id}|${o.id}` }];
+      const tag = !b ? '' : b.ext && b.st === 'printing' ? ' · идёт печать вне сайта → станет этим заказом' : ' · занят ' + b.order_id;
+      return [{ text: `🖨 ${p.name}${tag}`, callback_data: `sp:${p.id}|${o.id}` }];
     });
     await opChoice(env, q, o, rows);
     return answer('На каком принтере?');
@@ -1514,7 +1522,7 @@ async function opAction(env, origin, o, act, x = {}) {
   else if (act === 'sp' && o.status === 'queue' && PRINTERS.some((p) => p.id === x.pid)) {
     const d = JSON.parse(o.data || '{}'); d.printer = x.pid;
     n = await setStatus(env, id, { status: 'printing', data: JSON.stringify(d) });
-    await closeExtOn(env, x.pid);
+    await closeExtOn(env, x.pid, id);
     await env.DB.prepare('INSERT INTO printers(id, order_id, updated_at) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET order_id=excluded.order_id').bind(x.pid, id, now()).run();
     await notifyClient(env, origin, n, 'printing'); await widgetSend(env, origin, n); note = `Печать на ${printerName(x.pid)}`;
   }
@@ -1523,7 +1531,7 @@ async function opAction(env, origin, o, act, x = {}) {
     const d = JSON.parse(o.data || '{}'); d.printer = x.pid; d.restarts = (d.restarts || 0) + 1;
     await freePrinter(env, id);
     n = await setStatus(env, id, { status: 'printing', data: JSON.stringify(d) });
-    await closeExtOn(env, x.pid);
+    await closeExtOn(env, x.pid, id);
     await env.DB.prepare("INSERT INTO printers(id, order_id, status, updated_at) VALUES(?,?,'{}',?) ON CONFLICT(id) DO UPDATE SET order_id=excluded.order_id, status='{}'").bind(x.pid, id, now()).run();
     await notifyClient(env, origin, n, 'restarted'); await widgetUpdate(env, origin, n, true); note = `Перезапуск на ${printerName(x.pid)} · клиенту сообщили`;
   }

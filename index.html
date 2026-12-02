@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com 'sha256-9a9Iek3CBswFk6w8Le8wrVJPU8x7ahOIy+7Max4S2P0=' 'sha256-YY2qVx1pzdY++pNZcBnJrq87jUkOQWzqv0Z4xX8/MFw='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com 'sha256-9a9Iek3CBswFk6w8Le8wrVJPU8x7ahOIy+7Max4S2P0=' 'sha256-Z8lGrDYQgLCMWJjcuuKav054qnc6sr3aF4D4WZFNvNk='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
 <script>/* old copies of the site (GitHub Pages, workers.dev) open the real one */ if (/github\.io$|workers\.dev$/i.test(location.hostname)) location.replace("https://start3d.az/" + location.hash);</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#10162B">
@@ -3057,7 +3057,8 @@ function opsExtCard(o){
   const pr = OPS.printers.find(p => p.id === o.printer), url = `${location.origin}/#track-${o.id}-${o.code}`, live = o.status === 'printing';
   return `<div class="panel opc ${live ? '' : 'dim'}"><div class="opc-h"><b>${o.id}</b><span class="pill ${live ? 'acc' : 'mut'}">🖨 вне сайта${live ? ' · печатается' : ' · завершена'}</span></div>
     <div>«${esc(o.name || 'Печать')}»${pr ? ' · ' + esc(pr.name) : ''}${live && pr && pr.state ? ` · ${pr.percent}% · слой ${pr.layer}/${pr.layers}` : ''}</div>
-    <div class="acts"><a class="btn-sm" href="#track-${o.id}-${o.code}">👁 Открыть</a> <button type="button" class="btn-sm" data-copylink="${url}">🔗 Скопировать ссылку</button></div></div>`;
+    <div class="acts"><a class="btn-sm" href="#track-${o.id}-${o.code}">👁 Открыть</a> <button type="button" class="btn-sm" data-copylink="${url}">🔗 Скопировать ссылку</button></div>
+    ${live && o.printer ? (q => q.length ? `<div class="acts"><select data-linksel="${o.id}" aria-label="Заказ">${q.map(x => `<option value="${x.id}">${x.id} · ${esc(x.client || '')} · ${esc(x.name || '')}</option>`).join('')}</select> <button type="button" class="btn-sm btn-primary" data-linkext="${o.id}" data-pid="${o.printer}">🔗 Это печать заказа — привязать</button></div>` : '<div class="note">Чтобы привязать к заказу с сайта, он должен быть в очереди (оплачен).</div>')(OPS.orders.filter(x => x.status === 'queue')) : ''}</div>`;
 }
 function opsOrderCard(o){
   if (o.ext) return opsExtCard(o);
@@ -3327,6 +3328,9 @@ $('ops-body').addEventListener('change', e => { if (e.target.id === 'ops-all'){ 
 $('ops-body').addEventListener('click', async e => {
   const blur = () => document.activeElement && document.activeElement.blur(); // the panel does not redraw under a focused control
   const cl = e.target.closest('[data-copylink]'); if (cl){ copyText(cl.dataset.copylink); return; }
+  const lx = e.target.closest('[data-linkext]'); if (lx){ // the outside print becomes the chosen order's print
+    const sel = document.querySelector(`[data-linksel="${lx.dataset.linkext}"]`); if (!sel || !sel.value) return;
+    opsApi('/api/op/act', {id: sel.value, act:'sp', pid: lx.dataset.pid}).then(r => { toast(`${sel.value}: ${r.note || 'привязано'}`); loadOps(); }).catch(err => toast(err.message)); return; }
   const f = e.target.closest('[data-of]'); if (f){ opsFilter = f.dataset.of; opsEdit = null; blur(); renderOps(); return; }
   const pv = e.target.closest('[data-pub]');
   if (pv){ pv.disabled = true; try { const r = await opsApi('/api/op/edit', {id: pv.dataset.pub, pub: pv.dataset.v === '1'}); toast(r.note || 'Готово'); } catch(err){ toast(err.message); } blur(); await loadOps(); return; }
