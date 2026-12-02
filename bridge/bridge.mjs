@@ -349,20 +349,33 @@ function wsOpen(host, port, onText, onOpen, onClose) {
 const CR_STATE = { 0: 'IDLE', 1: 'RUNNING', 2: 'FINISH', 3: 'FAILED', 4: 'FAILED', 5: 'PAUSE' };
 function crealityStatus(p) {
   const state = {}; p._state = state;
-  let lastSent = '', lastAt = 0, seenKeys = false, alive = 0;
+  let lastSent = '', lastAt = 0, seenKeys = false, seenLayers = false, alive = 0; const keysSeen = new Set(); p._wsStart = Date.now();
   const connect = () => {
     wsOpen(p.ip, p.wsPort || 9999, (text) => {
       if (text === 'ok') return;
       let j; try { j = JSON.parse(text); } catch { return; }
       alive = Date.now();
       if (j.ModeCode === 'heart_beat') { ws.send?.('ok'); return; }
-      if (!seenKeys && Object.keys(j).length > 3) { seenKeys = true; log(p.id, 'данные принтера:', Object.keys(j).slice(0, 40).join(', ')); }
-      const prog = j.printProgress ?? j.dProgress, layer = j.layer ?? j.curLayer, total = j.TotalLayer ?? j.totalLayer, left = j.printLeftTime;
+      // list every field name the printer sends during the first minutes (helps to support a new Creality model)
+      const fresh = Object.keys(j).filter((k) => !keysSeen.has(k)); fresh.forEach((k) => keysSeen.add(k));
+      if (fresh.length && Date.now() - p._wsStart < 300000) log(p.id, (seenKeys ? 'ещё поля: ' : 'данные принтера: ') + fresh.join(', ')); seenKeys = true;
+      // Creality firmwares name the same things differently (K1/K2 vs Ender-3 V3 / KE): take whichever is there
+      const pick = (...names) => { for (const n of names) { const k = Object.keys(j).find((x) => x.toLowerCase() === n.toLowerCase()); if (k !== undefined && j[k] !== '' && j[k] !== null) return j[k]; } return undefined; };
+      const prog = pick('printProgress', 'dProgress', 'progress', 'printProgressRate');
+      const layer = pick('layer', 'curLayer', 'currentLayer', 'printLayer');
+      const total = pick('TotalLayer', 'totalLayer', 'totalLayers', 'layerCount');
+      let left = pick('printLeftTime', 'leftTime', 'remainTime', 'printRemainTime');
+      const job = pick('printJobTime', 'printTime', 'usedTime');
+      if (job !== undefined) state.job_time = +job;
+      // no "time left" from this firmware: estimate it from the time printed so far and the percent
+      if (left === undefined && state.job_time > 60 && (prog ?? state.mc_percent) > 2) { const pc = +(prog ?? state.mc_percent); left = state.job_time * (100 - pc) / pc; }
+      if (!seenLayers && (layer !== undefined || total !== undefined)) seenLayers = true;
       if (prog !== undefined) state.mc_percent = Math.round(+prog);
       if (layer !== undefined) state.layer_num = +layer;
       if (total !== undefined) state.total_layer_num = +total;
       if (left !== undefined) state.mc_remaining_time = Math.round(+left / 60);
-      if (j.printFileName) state.subtask_name = String(j.printFileName).split('/').pop().replace(/\.gcode$/i, '');
+      const fname = pick('printFileName', 'fileName', 'printFile');
+      if (fname) state.subtask_name = String(fname).split('/').pop().replace(/\.gcode$/i, '');
       if (j.state !== undefined) state.gcode_state = CR_STATE[j.state] || (+j.state > 0 ? 'RUNNING' : 'IDLE');
       else if (!state.gcode_state && prog !== undefined) state.gcode_state = +prog > 0 && +prog < 100 ? 'RUNNING' : 'IDLE';
       if (j.err && j.err.errcode) state.print_error = j.err.errcode;
