@@ -947,6 +947,14 @@ async function onUpdate(env, u, origin) {
     const r = await tg(env, 'sendWidget', { chat_id: chat.id, html: ORDER_WIDGET.replace('__L__', JSON.stringify(L)), chat_data: data, caption: '🖨 Тестовая карточка заказа' });
     return say(r.ok ? '✅ Telegram принял карточку. Если выше видно только подпись без карточки — ваше приложение Telegram её пока не показывает (обновите его).' : `❌ Telegram не принял карточку: ${r.description || r.error_code}`);
   }
+  // /sitepass <пароль> (only in a private chat with the bot): the team password for the site before the launch
+  const sp = text.match(/^\/sitepass(?:@\w+)?(?:\s+(\S{4,64}))?$/i);
+  if (sp && chat.type === 'private' && (await isOpMember(env, from.id))) {
+    if (!sp[1]) return say('Пароль для входа на сайт до запуска: /sitepass ваш_пароль (от 4 символов). Сообщение с паролем лучше потом удалить.');
+    await kvSet(env, 'gate_pass', await passHash(sp[1]));
+    await env.DB.prepare("DELETE FROM kv WHERE k LIKE 'gate:%'").run(); // old passes stop working
+    return say('🔑 Пароль сайта сохранён. Все прежние входы закрыты. На start3d.az внизу заставки — «Для команды». Удалите сообщение с паролем из чата.');
+  }
   // /launch opens the site to everyone; /soon closes it again (team and order links keep working)
   if (/^\/(launch|soon)(@\w+)?$/i.test(text) && (String(from.id) === String(await adminId(env)) || String(chat.id) === String(await kvGet(env, 'operator_chat')))) {
     if (/^\/launch/i.test(text)) { await kvSet(env, 'launched', now()); return say('🚀 Сайт открыт для всех. Закрыть снова: /soon'); }
@@ -1600,6 +1608,48 @@ async function ensureWebhook(env, origin) {
   if (me.ok) await kvSet(env, 'bot_username', me.result.username);
   await kvSet(env, 'webhook', key);
 }
+/* ---------- before the launch: the site only for those with a pass ---------- */
+const GATE_DAYS = 30;
+const cookieOf = (req, name) => (String(req.headers.get('cookie') || '').match(new RegExp('(?:^|;\\s*)' + name + '=([A-Za-z0-9]+)')) || [])[1];
+async function gatePass(env, req) {
+  const t = cookieOf(req, 's3d_gate');
+  if (!t) return false;
+  const exp = +(await kvGet(env, 'gate:' + t)) || 0;
+  return exp > now();
+}
+const passHash = async (pwd) => sha256hex(new TextEncoder().encode('start3d-gate|' + pwd));
+// gives a pass for: the team password, an operator login (panel link / Telegram), a client's own order link
+async function gateOpen(env, req) {
+  const b = await req.json().catch(() => ({}));
+  let ok = false, why = '';
+  if (b.pass) { const h = await kvGet(env, 'gate_pass'); ok = !!h && h === (await passHash(String(b.pass))); why = 'pass'; }
+  else if (b.op) { const v = JSON.parse((await kvGet(env, 'optok:' + String(b.op).replace(/[^A-Za-z0-9]/g, ''))) || 'null'); ok = !!v && v.exp > now(); why = 'op'; }
+  else if (b.init) { const u = await tgInitUser(env, b.init); ok = !!u && (await isOpMember(env, u.id)); why = 'tg'; }
+  else if (b.id && b.code) { const o = await getOrder(env, clip(b.id, 20)); ok = !!o && o.code === String(b.code); why = 'order'; }
+  if (!ok) return json({ error: 'wrong' }, 403);
+  const t = rnd(32);
+  await env.DB.prepare("DELETE FROM kv WHERE k LIKE 'gate:%' AND CAST(v AS INTEGER) < ?").bind(now()).run();
+  await kvSet(env, 'gate:' + t, String(now() + GATE_DAYS * 864e5));
+  return new Response(JSON.stringify({ ok: true, why }), { headers: { 'content-type': 'application/json', 'set-cookie': `s3d_gate=${t}; Path=/; Max-Age=${GATE_DAYS * 86400}; HttpOnly; Secure; SameSite=Lax` } });
+}
+const SOON_HTML = `<!doctype html><html lang="az"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
+<title>Start3D — tezliklə</title><meta name="theme-color" content="#10162B"><style>
+html,body{margin:0;min-height:100%;background:#0E1430}body{display:grid;place-items:center;min-height:100vh;padding:24px;box-sizing:border-box;background:radial-gradient(circle at 50% 30%,#26346B,#0E1430 70%);color:#F2F4FA;font-family:system-ui,-apple-system,sans-serif;text-align:center}
+.m{display:grid;gap:9px;justify-items:center;margin:0 auto 26px}.m i{display:block;height:14px;border-radius:7px;background:#FF982F}
+h1{font-size:clamp(34px,9vw,56px);margin:0 0 6px;letter-spacing:-1px}h1 b{color:#FF982F}p{margin:6px auto;max-width:440px;opacity:.85;line-height:1.45}
+.s{display:inline-block;margin:14px 0 22px;padding:6px 14px;border:1px solid #FF982F;border-radius:99px;color:#FF982F;font-weight:700;letter-spacing:.08em;font-size:13px}
+.l{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:22px}.l a{color:#10162B;background:#FF982F;padding:11px 18px;border-radius:12px;font-weight:700;text-decoration:none}.l a+a{background:#1F2A52;color:#F2F4FA}
+details{margin-top:34px;opacity:.6;font-size:13px}details[open]{opacity:1}summary{cursor:pointer}form{display:flex;gap:8px;justify-content:center;margin-top:10px}
+input{background:#1A2244;border:1px solid #33407A;color:#F2F4FA;border-radius:10px;padding:10px 12px;font:inherit;width:180px}button{background:#33407A;color:#F2F4FA;border:0;border-radius:10px;padding:10px 14px;font:inherit;font-weight:700}#e{color:#FF8A70;min-height:1.2em}
+</style></head><body><div>
+<div class="m" aria-hidden="true"><i style="width:44px"></i><i style="width:76px"></i><i style="width:108px"></i></div>
+<h1>start<b>3d</b></h1><div class="s">TEZLİKLƏ · СКОРО</div>
+<p>Bakıda 3D çap: modeli yükləyin — qiyməti dərhal hesablayaq, çapı canlı göstərək.</p>
+<p>3D-печать в Баку: загрузите модель — сразу посчитаем цену и покажем печать в прямом эфире.</p>
+<div class="l"><a href="https://instagram.com/start3d.az/" rel="noopener">Instagram</a><a href="https://t.me/strt3d" rel="noopener">Telegram</a><a href="tel:+994515000807">051-500-08-07</a></div>
+<details><summary>Komanda üçün · Для команды</summary><form id="f"><input id="pw" type="password" autocomplete="current-password" aria-label="Пароль" placeholder="Пароль"><button>→</button></form><div id="e" role="status"></div></details>
+</div><script src="/gate.js"></script></body></html>`;
+
 // The "/" menu: clients see their two commands; the operators' group and the owner's private chat see every command.
 const CMDS_V = '6';
 const CLIENT_CMDS = [{ command: 'orders', description: 'Мои заказы' }, { command: 'me', description: 'Мой номер в боте' }];
@@ -1915,10 +1965,12 @@ export default {
     if (canon && url.origin !== canon && !p.startsWith('/api/') && !p.startsWith('/tg/') && (req.method === 'GET' || req.method === 'HEAD'))
       return Response.redirect(canon + p + url.search, 301);
     if (!p.startsWith('/api/') && !p.startsWith('/tg/')) {
-      const r = await env.ASSETS.fetch(req);
-      if (p !== '/' || (await kvGet(env, 'launched'))) return r;
-      const h = new Headers(r.headers); h.set('x-robots-tag', 'noindex, nofollow'); // not in search engines before the launch
-      return new Response(r.body, { status: r.status, headers: h });
+      // Before the launch the site itself is not sent to visitors at all: they get the "coming soon" page.
+      // A pass (cookie) comes from the team password, an operator login from Telegram, or a client's order link.
+      if ((p === '/' || p === '/index.html') && !(await kvGet(env, 'launched')) && !(await gatePass(env, req)))
+        return new Response(SOON_HTML, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex, nofollow',
+          'content-security-policy': "default-src 'self'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'self'" } });
+      return env.ASSETS.fetch(req);
     }
     try {
       await init(env);
@@ -1933,6 +1985,7 @@ export default {
         const lim = await limited(env, req, bucket);
         if (lim) return lim;
       }
+      if (p === '/api/gate' && req.method === 'POST') return gateOpen(env, req);
       if (p === '/api/orders' && req.method === 'POST') return createOrder(env, req, origin);
       if (p === '/api/tg/orders' && req.method === 'POST') return tgMyOrders(env, req);
       if (p === '/api/tg/opauth' && req.method === 'POST') return tgOpAuth(env, req);

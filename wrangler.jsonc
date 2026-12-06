@@ -6,7 +6,9 @@
   "compatibility_date": "2025-09-01",
   "assets": {
     "directory": ".",
-    "binding": "ASSETS"
+    "binding": "ASSETS",
+    // the page itself goes through the worker: before the launch it shows "coming soon" to visitors without a pass
+    "run_worker_first": ["/", "/index.html"]
   },
   // No database_id: Wrangler creates the "start3d" D1 database on the first deploy.
   "d1_databases": [
