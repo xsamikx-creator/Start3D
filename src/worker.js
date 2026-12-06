@@ -553,7 +553,8 @@ async function camSrc(env, pid) {
   if (pid === CAM_HOME && CAM_AT_DEFAULT !== CAM_HOME) return '-'; // …so A2 has no video of its own
   return pid;
 }
-async function videoState(env, pid, preview) {
+async function videoState(env, pid, preview) { return memo(`vstate:${pid}:${preview ? 1 : 0}`, 2000, () => videoState0(env, pid, preview)); }
+async function videoState0(env, pid, preview) {
   pid = await camSrc(env, pid); if (pid === '-') return { on: false };
   const r = await env.DB.prepare('SELECT MIN(at) AS first, MAX(at) AS last FROM vid_seg WHERE pid=?').bind(pid).first();
   if (!r?.last || now() - r.last > 30000) return { on: false };
@@ -690,7 +691,33 @@ async function bridgeBusy(env, req) {
   const update = upd && upd.hb !== (req?.headers.get('x-bridge-sha') || '') ? upd : undefined;
   return json({ busy: [...busy], rotate, orders, camfor, update, jobs: await jobsForBridge(env), restart: +((await kvGet(env, 'bridge_restart')) || 0) > +((await kvGet(env, 'bridge_start')) || 0) });
 }
-const visibleSegs = async (env, pid, since, preview) => env.DB.prepare('SELECT n, sess, disc, dur FROM vid_seg WHERE pid=? AND n > ? AND at <= ? ORDER BY n').bind(await camSrc(env, pid), since, now() - delayOf(env, preview)).all();
+/* ---------- many viewers, little load ----------
+   Everyone watching a camera asks for the same things every few seconds. Short-lived copies (memory of this server
+   instance, and Cloudflare's cache for the video pieces) let 50 viewers cost about as much as one. */
+const MEM = new Map();
+async function memo(key, ttl, fn) {
+  const e = MEM.get(key), t = Date.now();
+  if (e && e.exp > t) return e.v;
+  const v = await fn();
+  if (MEM.size > 400) MEM.clear();
+  MEM.set(key, { v, exp: t + ttl });
+  return v;
+}
+// immutable blobs (video pieces): Cloudflare cache in this city, D1 only on the first request
+async function cachedBlob(key, ttlSec, load) {
+  const c = caches.default, k = new Request('https://start3d.az/__cache/' + key);
+  const hit = await c.match(k).catch(() => null);
+  if (hit) return hit.arrayBuffer();
+  const buf = await load();
+  if (buf) await c.put(k, new Response(buf, { headers: { 'cache-control': `public, max-age=${ttlSec}` } })).catch(() => {});
+  return buf;
+}
+// the recent visible pieces of a camera, shared by all viewers for a second and a half
+const recentSegs = async (env, pid, preview) => {
+  const src = await camSrc(env, pid);
+  return memo(`segs:${src}:${preview ? 1 : 0}`, 1500, async () => (await env.DB.prepare('SELECT n, sess, disc, dur FROM vid_seg WHERE pid=? AND at <= ? ORDER BY n DESC LIMIT 40').bind(src, now() - delayOf(env, preview)).all()).results.reverse());
+};
+const visibleSegs = async (env, pid, since, preview) => ({ results: (await recentSegs(env, pid, preview)).filter((x) => x.n > since) });
 async function camVList(env, url, pid) {
   const a = await camAccess(env, url, pid); if (a.deny) return a.deny;
   const rs = await visibleSegs(env, pid, Math.round(+url.searchParams.get('since') || 0), a.preview);
@@ -698,15 +725,17 @@ async function camVList(env, url, pid) {
 }
 async function camVInit(env, url, pid, sess) {
   const a = await camAccess(env, url, pid); if (a.deny) return a.deny;
-  const r = await env.DB.prepare('SELECT data FROM vid_init WHERE pid=? AND sess=?').bind(await camSrc(env, pid), sess).first();
-  if (!r) return new Response('gone', { status: 404 });
-  return new Response(new Uint8Array(r.data), { headers: { 'content-type': 'video/mp4', 'cache-control': 'private, max-age=3600' } });
+  const src = await camSrc(env, pid);
+  const buf = await cachedBlob(`vinit/${src}/${sess}`, 3600, async () => { const r = await env.DB.prepare('SELECT data FROM vid_init WHERE pid=? AND sess=?').bind(src, sess).first(); return r && new Uint8Array(r.data); });
+  if (!buf) return new Response('gone', { status: 404 });
+  return new Response(buf, { headers: { 'content-type': 'video/mp4', 'cache-control': 'private, max-age=3600' } });
 }
 async function camVSeg(env, url, pid, n) {
   const a = await camAccess(env, url, pid); if (a.deny) return a.deny;
-  const r = await env.DB.prepare('SELECT data FROM vid_seg WHERE pid=? AND n=?').bind(await camSrc(env, pid), n).first();
-  if (!r) return new Response('gone', { status: 404 });
-  return new Response(new Uint8Array(r.data), { headers: { 'content-type': 'video/iso.segment', 'cache-control': 'private, max-age=600' } });
+  const src = await camSrc(env, pid);
+  const buf = await cachedBlob(`vseg/${src}/${n}/${(await memo('vd:' + src, 5000, () => kvGet(env, 'vdisc:' + src))) || 0}`, 600, async () => { const r = await env.DB.prepare('SELECT data FROM vid_seg WHERE pid=? AND n=?').bind(src, n).first(); return r && new Uint8Array(r.data); });
+  if (!buf) return new Response('gone', { status: 404 });
+  return new Response(buf, { headers: { 'content-type': 'video/iso.segment', 'cache-control': 'private, max-age=600' } });
 }
 // HLS playlist for Safari / iPhone (native player); same delayed segments.
 async function camM3u8(env, url, pid) {
@@ -725,16 +754,25 @@ async function camM3u8(env, url, pid) {
 /* ---------- camera for viewers ---------- */
 // Who may watch printer pid: anyone for a public order, the owner (order + code) for a private one.
 async function camAccess(env, url, pid) {
+  const sp = url.searchParams;
+  // a Response can be sent only once, so the shared copy keeps just its status and text
+  const a = await memo(`acc:${pid}:${sp.get('tok') || ''}:${sp.get('order') || ''}:${sp.get('code') || ''}`, 4000, async () => {
+    const x = await camAccess0(env, url, pid);
+    return x.deny ? { denyStatus: x.deny.status, denyText: await x.deny.text() } : x;
+  });
+  return a.denyStatus ? { deny: new Response(a.denyText, { status: a.denyStatus }) } : a;
+}
+async function camAccess0(env, url, pid) {
   const tok = url.searchParams.get('tok');
   if (tok) { // operator preview link from /cam: any time, no order needed
     const v = JSON.parse((await kvGet(env, 'camtok:' + tok)) || 'null');
     if (!v || v.pid !== pid || v.exp < now()) return { deny: new Response('expired', { status: 403 }) };
     const until = Number(await kvGet(env, 'campreview:' + pid) || 0);
     if (until - now() < 4 * 60000) await kvSet(env, 'campreview:' + pid, now() + 5 * 60000);
-    const r = await env.DB.prepare('SELECT order_id, frame, frame_at, watched_at FROM printers WHERE id=?').bind(pid).first();
+    const r = await env.DB.prepare('SELECT order_id, frame_at, watched_at FROM printers WHERE id=?').bind(pid).first();
     return { r: r || {}, preview: true };
   }
-  const r = await env.DB.prepare('SELECT order_id, frame, frame_at, watched_at FROM printers WHERE id=?').bind(pid).first();
+  const r = await env.DB.prepare('SELECT order_id, frame_at, watched_at FROM printers WHERE id=?').bind(pid).first();
   if (!r || !r.order_id) return { deny: new Response('no camera', { status: 404 }) };
   const o = await getOrder(env, r.order_id);
   const pub = o && JSON.parse(o.data || '{}').pub;
@@ -760,12 +798,13 @@ async function camChunk(env, url, pid, t0) {
 async function camFrame(env, url, pid) {
   const a = await camAccess(env, url, pid);
   if (a.deny) return a.deny;
-  const r = a.r;
-  if (!r || !r.frame) return new Response('no frame', { status: 404 });
-  // D1 returns BLOB columns as plain arrays of numbers; wrap them, otherwise the browser receives "255,216,…" as text
-  return new Response(new Uint8Array(r.frame), { headers: { 'content-type': 'image/jpeg', 'cache-control': 'no-store', 'x-frame-at': String(r.frame_at) } });
+  // the latest frame is shared by all viewers for 2 s (D1 returns BLOBs as arrays of numbers: wrap them)
+  const r = await memo('frame:' + pid, 2000, async () => { const x = await env.DB.prepare('SELECT frame, frame_at FROM printers WHERE id=?').bind(pid).first(); return x?.frame ? { frame: new Uint8Array(x.frame), at: x.frame_at } : null; });
+  if (!r) return new Response('no frame', { status: 404 });
+  return new Response(r.frame, { headers: { 'content-type': 'image/jpeg', 'cache-control': 'no-store', 'x-frame-at': String(r.at) } });
 }
-async function liveList(env) {
+async function liveList(env) { return json(await memo('live', 4000, async () => (await liveList0(env)).json())); }
+async function liveList0(env) {
   const rs = await env.DB.prepare("SELECT p.id AS pid, p.status, p.frame_at, o.id, o.client, o.data FROM printers p JOIN orders o ON o.id = p.order_id WHERE o.status='printing'").all();
   const list = rs.results.filter((r) => JSON.parse(r.data || '{}').pub).map((r) => {
     const d = JSON.parse(r.data || '{}'), st = JSON.parse(r.status || '{}');
