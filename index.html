@@ -2,8 +2,16 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com 'sha256-9a9Iek3CBswFk6w8Le8wrVJPU8x7ahOIy+7Max4S2P0=' 'sha256-R2Dyv+K8ZrARdA8VkPBOJFAJ1nZvOYqYP8YT+jG0h6o='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
-<script>/* old copies of the site (GitHub Pages, workers.dev) open the real one */ if (/github\.io$|workers\.dev$/i.test(location.hostname)) location.replace("https://start3d.az/" + location.hash);</script>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com 'sha256-iAq37IW/dEAhnXQLIh5SoPp8ScZ/8zRFXbRDLdJQuQ0=' 'sha256-T8/2jetVTCGDUMtWOJ5lpoCmekQSD4XJQKEh01PPh7w='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<script>/* old copies of the site (GitHub Pages, workers.dev) open the real one */ if (/github\.io$|workers\.dev$/i.test(location.hostname)) location.replace("https://start3d.az/" + location.hash);
+/* before the launch only the team (operator login from Telegram) and clients' order links see the site */
+try { if (/(^|\.)start3d\.az$/.test(location.hostname) && !(localStorage.getItem('s3d-op') || /^#(op-|ops|track-)/.test(location.hash) || /[?&]ops=/.test(location.search) || /tgWebAppStartParam=ops/.test(location.hash))) document.documentElement.classList.add('gate'); } catch (e) {}</script>
+<style>#soon{display:none}html.gate #soon{display:grid}html.gate body>:not(#soon):not(script):not(style){display:none!important}
+#soon{position:fixed;inset:0;place-items:center;padding:24px;background:radial-gradient(circle at 50% 30%,#26346B,#0E1430 70%);color:#F2F4FA;font-family:system-ui,sans-serif;text-align:center;z-index:999}
+#soon .s-mark{display:grid;gap:9px;justify-items:center;margin:0 auto 26px}#soon .s-mark i{display:block;height:14px;border-radius:7px;background:#FF982F}
+#soon h1{font-size:clamp(30px,8vw,52px);margin:0 0 6px;letter-spacing:-1px}#soon h1 b{color:#FF982F}#soon p{margin:6px auto;max-width:440px;opacity:.85;line-height:1.45}
+#soon .s-soon{display:inline-block;margin:14px 0 22px;padding:6px 14px;border:1px solid #FF982F;border-radius:99px;color:#FF982F;font-weight:700;letter-spacing:.08em;font-size:13px}
+#soon .s-links{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:22px}#soon .s-links a{color:#10162B;background:#FF982F;padding:11px 18px;border-radius:12px;font-weight:700;text-decoration:none}#soon .s-links a+a{background:#1F2A52;color:#F2F4FA}</style>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#10162B">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%277%27 fill=%27%231C1F22%27/%3E%3Crect x=%279%27 y=%279%27 width=%2714%27 height=%274%27 rx=%272%27 fill=%27%23E3A84A%27/%3E%3Crect x=%277%27 y=%2715%27 width=%2718%27 height=%274%27 rx=%272%27 fill=%27%23E3A84A%27/%3E%3Crect x=%275%27 y=%2721%27 width=%2722%27 height=%274%27 rx=%272%27 fill=%27%23E3A84A%27/%3E%3C/svg%3E">
@@ -674,6 +682,14 @@ html .lang-pr .langs button[aria-pressed="true"]{background:rgba(255,255,255,.08
 .tl-mini{padding:1px 8px;font-size:11px;margin-left:6px;vertical-align:1px}
 </style>
 
+<div id="soon" role="main"><div>
+  <div class="s-mark" aria-hidden="true"><i style="width:44px"></i><i style="width:76px"></i><i style="width:108px"></i></div>
+  <h1>start<b>3d</b></h1>
+  <div class="s-soon">TEZLİKLƏ · СКОРО</div>
+  <p>Bakıda 3D çap: modeli yükləyin — qiyməti dərhal hesablayaq, çapı canlı göstərək.</p>
+  <p>3D-печать в Баку: загрузите модель — сразу посчитаем цену и покажем печать в прямом эфире.</p>
+  <div class="s-links"><a href="https://instagram.com/start3d.az/" rel="noopener">Instagram</a><a href="https://t.me/strt3d" rel="noopener">Telegram</a><a href="tel:+994515000807">051-500-08-07</a></div>
+</div></div>
 <header>
   <div class="bar">
     <div class="logo"><button type="button" class="mark" id="burger" aria-label="Menu" aria-expanded="false" aria-controls="main-nav"><i></i><i></i><i></i></button><a href="#home" aria-label="Start3D"><b>start<span>3d</span></b></a></div>
@@ -1898,7 +1914,7 @@ async function tgOps(){
   if (!TGINIT || (TGSTART !== 'ops' && route() !== 'ops') || OPTOK) return;
   try {
     const j = await api('/api/tg/opauth', {init: TGINIT});
-    OPTOK = j.tok; try { localStorage.setItem('s3d-op', OPTOK); } catch(e){}
+    OPTOK = j.tok; try { localStorage.setItem('s3d-op', OPTOK); } catch(e){} document.documentElement.classList.remove('gate');
     $('nav-ops').hidden = false; location.hash = 'ops'; loadOps(); full();
   } catch(e){ toast(e.message === 'bad_init' ? 'Откройте панель заново кнопкой в Telegram' : e.message); }
 }
@@ -1915,6 +1931,7 @@ async function detectServer(){
   if (!/^https?:$/.test(location.protocol) || /claude\.ai|claudeusercontent|github\.io/.test(location.host)) return;
   try { const j = await api('/api/health'); if (!j.ok) throw new Error('down'); {
     SERVER = j; document.body.classList.add('online'); srvTry = 0; if ($('srv-down')) $('srv-down').hidden = true;
+    if (!j.soon || OPTOK) document.documentElement.classList.remove('gate'); // launched, or one of the team
     // real site: drop the demo orders and alerts that seed the offline demo
     const n = S.orders.length; S.orders = S.orders.filter(o => o.server); S.alerts = [];
     if (S.orders.length !== n) save();

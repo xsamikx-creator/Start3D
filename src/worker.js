@@ -947,6 +947,12 @@ async function onUpdate(env, u, origin) {
     const r = await tg(env, 'sendWidget', { chat_id: chat.id, html: ORDER_WIDGET.replace('__L__', JSON.stringify(L)), chat_data: data, caption: '🖨 Тестовая карточка заказа' });
     return say(r.ok ? '✅ Telegram принял карточку. Если выше видно только подпись без карточки — ваше приложение Telegram её пока не показывает (обновите его).' : `❌ Telegram не принял карточку: ${r.description || r.error_code}`);
   }
+  // /launch opens the site to everyone; /soon closes it again (team and order links keep working)
+  if (/^\/(launch|soon)(@\w+)?$/i.test(text) && (String(from.id) === String(await adminId(env)) || String(chat.id) === String(await kvGet(env, 'operator_chat')))) {
+    if (/^\/launch/i.test(text)) { await kvSet(env, 'launched', now()); return say('🚀 Сайт открыт для всех. Закрыть снова: /soon'); }
+    await env.DB.prepare("DELETE FROM kv WHERE k='launched'").run();
+    return say('🔒 Сайт закрыт: посетители видят «Скоро». Команда (вход в панель из Telegram) и ссылки клиентов на их заказы работают. Открыть для всех: /launch');
+  }
   const br = text.replace(/^(\/bridge\w*)@\w+/i, '$1').replace(/^\/bridge_(restart|update)$/i, '/bridge $1').match(/^\/bridge(?:@\w+)?(?:\s+(restart|update))?$/i);
   if (br) {
     if (String(chat.id) !== String(await kvGet(env, 'operator_chat')) && String(from.id) !== String(await adminId(env))) return;
@@ -1595,7 +1601,7 @@ async function ensureWebhook(env, origin) {
   await kvSet(env, 'webhook', key);
 }
 // The "/" menu: clients see their two commands; the operators' group and the owner's private chat see every command.
-const CMDS_V = '5';
+const CMDS_V = '6';
 const CLIENT_CMDS = [{ command: 'orders', description: 'Мои заказы' }, { command: 'me', description: 'Мой номер в боте' }];
 const OP_CMDS = [
   { command: 'panel', description: 'Вход в панель оператора на сайте' },
@@ -1608,6 +1614,8 @@ const OP_CMDS = [
   { command: 'logout_all', description: 'Выйти из панели на всех устройствах' },
   { command: 'id', description: 'Telegram ID и ID чата' },
   { command: 'widget', description: 'Проверить живую карточку заказа' },
+  { command: 'launch', description: 'Открыть сайт для всех (запуск)' },
+  { command: 'soon', description: 'Закрыть сайт: посетители видят «Скоро»' },
 ];
 async function botCommands(env) {
   const r = await tg(env, 'setMyCommands', { commands: CLIENT_CMDS });
@@ -1906,13 +1914,18 @@ export default {
     const canon = String(env.PUBLIC_ORIGIN || '').replace(/\/$/, ''), origin = canon || url.origin;
     if (canon && url.origin !== canon && !p.startsWith('/api/') && !p.startsWith('/tg/') && (req.method === 'GET' || req.method === 'HEAD'))
       return Response.redirect(canon + p + url.search, 301);
-    if (!p.startsWith('/api/') && !p.startsWith('/tg/')) return env.ASSETS.fetch(req);
+    if (!p.startsWith('/api/') && !p.startsWith('/tg/')) {
+      const r = await env.ASSETS.fetch(req);
+      if (p !== '/' || (await kvGet(env, 'launched'))) return r;
+      const h = new Headers(r.headers); h.set('x-robots-tag', 'noindex, nofollow'); // not in search engines before the launch
+      return new Response(r.body, { status: r.status, headers: h });
+    }
     try {
       await init(env);
       ctx.waitUntil(ensureWebhook(env, origin).catch((e) => console.error('webhook', e)));
       if (p === '/api/health') {
         const bot = await kvGet(env, 'bot_username');
-        return json({ ok: true, bot: bot || env.BOT_USERNAME || null, tg: !!env.BOT_TOKEN, webhook: (await kvGet(env, 'webhook')) === `${origin}|${String(env.BOT_TOKEN).split(':')[0]}`, admin: !!(await adminId(env)), operators: !!(await kvGet(env, 'operator_chat')) });
+        return json({ ok: true, soon: !(await kvGet(env, 'launched')), bot: bot || env.BOT_USERNAME || null, tg: !!env.BOT_TOKEN, webhook: (await kvGet(env, 'webhook')) === `${origin}|${String(env.BOT_TOKEN).split(':')[0]}`, admin: !!(await adminId(env)), operators: !!(await kvGet(env, 'operator_chat')) });
       }
       // visitors' POSTs are rate-limited per IP (the bridge, the bot webhook and the operators' panel are not)
       if (req.method === 'POST' && !p.startsWith('/api/bridge/') && !p.startsWith('/api/op/')) {
