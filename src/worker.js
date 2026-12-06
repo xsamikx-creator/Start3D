@@ -36,10 +36,11 @@ const SCHEMA = [
      mat TEXT, color TEXT, qty INTEGER, grams REAL, minutes INTEGER, msg TEXT, op_msg_id INTEGER, created_at INTEGER, updated_at INTEGER)`,
   `CREATE TABLE IF NOT EXISTS printers (id TEXT PRIMARY KEY, status TEXT, order_id TEXT, frame BLOB, frame_at INTEGER, watched_at INTEGER, updated_at INTEGER)`,
   `CREATE TABLE IF NOT EXISTS rl (k TEXT PRIMARY KEY, n INTEGER NOT NULL, exp INTEGER NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS hits (day TEXT NOT NULL, vid TEXT NOT NULL, src TEXT, live INTEGER DEFAULT 0, PRIMARY KEY (day, vid))`,
   `CREATE TABLE IF NOT EXISTS prints (id INTEGER PRIMARY KEY AUTOINCREMENT, pid TEXT, order_id TEXT, state TEXT, ended INTEGER)`,
 ];
 // Rate limits for what visitors can send (orders, files, applications): per IP address and time window.
-const LIMITS = { order: [[6, 3600e3], [20, 864e5]], file: [[40, 3600e3]], free: [[3, 3600e3]], small: [[20, 3600e3]], tg: [[60, 3600e3]] };
+const LIMITS = { hit: [[40, 3600e3]], order: [[6, 3600e3], [20, 864e5]], file: [[40, 3600e3]], free: [[3, 3600e3]], small: [[20, 3600e3]], tg: [[60, 3600e3]] };
 async function limited(env, req, bucket) {
   const ip = req.headers.get('cf-connecting-ip') || 'x', t = now();
   if (Math.random() < 0.02) await env.DB.prepare('DELETE FROM rl WHERE exp < ?').bind(t).run();
@@ -986,6 +987,9 @@ async function onUpdate(env, u, origin) {
     const r = await tg(env, 'sendWidget', { chat_id: chat.id, html: ORDER_WIDGET.replace('__L__', JSON.stringify(L)), chat_data: data, caption: '🖨 Тестовая карточка заказа' });
     return say(r.ok ? '✅ Telegram принял карточку. Если выше видно только подпись без карточки — ваше приложение Telegram её пока не показывает (обновите его).' : `❌ Telegram не принял карточку: ${r.description || r.error_code}`);
   }
+  // /stats [вчера]: the day's numbers now (operators)
+  const stm = text.match(/^\/stats(?:@\w+)?(?:\s+(вчера|yesterday))?$/i);
+  if (stm && (await isOpMember(env, from.id))) return say(await dayReport(env, bakuDay(now() - (stm[1] ? 864e5 : 0))));
   // /sitepass <пароль> (only in a private chat with the bot): the team password for the site before the launch
   const sp = text.match(/^\/sitepass(?:@\w+)?(?:\s+(\S{4,64}))?$/i);
   if (sp && chat.type === 'private' && (await isOpMember(env, from.id))) {
@@ -1647,6 +1651,35 @@ async function ensureWebhook(env, origin) {
   if (me.ok) await kvSet(env, 'bot_username', me.result.username);
   await kvSet(env, 'webhook', key);
 }
+/* ---------- daily numbers: visitors (and where from), live viewers, orders, prints ---------- */
+// The site sends one anonymous mark per browser per day (a random id, no personal data), and one more when it plays video.
+const HIT_SRC = ['instagram', 'telegram', 'google', 'whatsapp', 'tiktok', 'facebook', 'direct', 'other', 'soon'];
+async function hit(env, req) {
+  const b = await req.json().catch(() => ({}));
+  const vid = String(b.vid || '').replace(/[^a-z0-9]/gi, '').slice(0, 24);
+  if (vid.length < 8) return json({ ok: false });
+  const src = HIT_SRC.includes(b.src) ? b.src : 'other', day = bakuDay(now());
+  await env.DB.prepare('INSERT OR IGNORE INTO hits(day, vid, src, live) VALUES(?,?,?,0)').bind(day, vid, src).run();
+  if (b.live) await env.DB.prepare('UPDATE hits SET live=1 WHERE day=? AND vid=?').bind(day, vid).run();
+  return json({ ok: true });
+}
+const SRC_NAME = { instagram: 'Instagram', telegram: 'Telegram', google: 'Google', whatsapp: 'WhatsApp', tiktok: 'TikTok', facebook: 'Facebook', direct: 'прямые', other: 'другие', soon: 'заставка «Скоро»' };
+async function dayReport(env, day) {
+  const t0 = Date.parse(day + 'T00:00:00Z') - BAKU, t1 = t0 + 864e5;
+  const by = (await env.DB.prepare('SELECT src, COUNT(*) AS n, SUM(live) AS lv FROM hits WHERE day=? GROUP BY src ORDER BY n DESC').bind(day).all()).results;
+  const visitors = by.reduce((a, r) => a + r.n, 0), live = by.reduce((a, r) => a + (r.lv || 0), 0);
+  const ord = await env.DB.prepare("SELECT COUNT(*) AS n, SUM(status IN ('queue','printing','post','ready','done')) AS paid FROM orders WHERE created_at>=? AND created_at<? AND json_extract(data,'$.ext') IS NULL AND json_extract(data,'$.free') IS NULL").bind(t0, t1).first();
+  const free = await env.DB.prepare('SELECT COUNT(*) AS n FROM free_apps WHERE day=?').bind(day).first();
+  const pr = await env.DB.prepare("SELECT SUM(state='FINISH') AS ok, SUM(state='FAILED') AS bad FROM prints WHERE ended>=? AND ended<?").bind(t0, t1).first();
+  const dd = new Date(t0 + BAKU).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', timeZone: 'UTC' });
+  return [`📊 Итоги дня · ${dd}`,
+    `👥 Посетители: ${visitors}${by.length ? ' (' + by.map((r) => `${SRC_NAME[r.src] || r.src} ${r.n}`).join(', ') + ')' : ''}`,
+    `🎥 Смотрели эфир: ${live}`,
+    `🧾 Новые заказы: ${ord?.n || 0}${ord?.n ? ` · оплачено: ${ord.paid || 0}` : ''}`,
+    `🎁 Заявки на розыгрыш: ${free?.n || 0}`,
+    `🖨 Печатей закончено: ${pr?.ok || 0}${pr?.bad ? ` · прервано: ${pr.bad}` : ''}`].join('\n');
+}
+
 /* ---------- before the launch: the site only for those with a pass ---------- */
 const GATE_DAYS = 30;
 const cookieOf = (req, name) => (String(req.headers.get('cookie') || '').match(new RegExp('(?:^|;\\s*)' + name + '=([A-Za-z0-9]+)')) || [])[1];
@@ -1690,7 +1723,7 @@ input{background:#1A2244;border:1px solid #33407A;color:#F2F4FA;border-radius:10
 </div><script src="/gate.js"></script></body></html>`;
 
 // The "/" menu: clients see their two commands; the operators' group and the owner's private chat see every command.
-const CMDS_V = '6';
+const CMDS_V = '7';
 const CLIENT_CMDS = [{ command: 'orders', description: 'Мои заказы' }, { command: 'me', description: 'Мой номер в боте' }];
 const OP_CMDS = [
   { command: 'panel', description: 'Вход в панель оператора на сайте' },
@@ -1702,6 +1735,7 @@ const OP_CMDS = [
   { command: 'draw', description: 'Розыгрыш бесплатной печати сейчас' },
   { command: 'logout_all', description: 'Выйти из панели на всех устройствах' },
   { command: 'id', description: 'Telegram ID и ID чата' },
+  { command: 'stats', description: 'Итоги дня: посетители, эфир, заказы (/stats вчера)' },
   { command: 'widget', description: 'Проверить живую карточку заказа' },
   { command: 'launch', description: 'Открыть сайт для всех (запуск)' },
   { command: 'soon', description: 'Закрыть сайт: посетители видят «Скоро»' },
@@ -1994,6 +2028,9 @@ export default {
     await init(env);
     const origin = String(env.PUBLIC_ORIGIN || '').replace(/\/$/, '') || (await kvGet(env, 'origin')) || 'https://start3d.az';
     if (ev.cron === '*/5 * * * *') return ctx.waitUntil(bridgeWatch(env).catch((e) => console.error('watch', e)));
+    if (ev.cron === '55 19 * * *') return ctx.waitUntil((async () => { // 23:55 in Baku: the day's numbers to the operators
+      const chat = await kvGet(env, 'operator_chat'); if (chat) await tg(env, 'sendMessage', { chat_id: Number(chat), text: await dayReport(env, bakuDay(now())) });
+    })().catch((e) => console.error('report', e)));
     ctx.waitUntil(drawFree(env, origin, bakuDay(Date.now()), false).catch((e) => console.error('draw', e)));
   },
   async fetch(req, env, ctx) {
@@ -2020,11 +2057,12 @@ export default {
       }
       // visitors' POSTs are rate-limited per IP (the bridge, the bot webhook and the operators' panel are not)
       if (req.method === 'POST' && !p.startsWith('/api/bridge/') && !p.startsWith('/api/op/')) {
-        const bucket = p === '/api/orders' ? 'order' : /\/file$/.test(p) ? 'file' : p === '/api/free' ? 'free' : p.startsWith('/api/tg/') ? 'tg' : 'small';
+        const bucket = p === '/api/hit' ? 'hit' : p === '/api/orders' ? 'order' : /\/file$/.test(p) ? 'file' : p === '/api/free' ? 'free' : p.startsWith('/api/tg/') ? 'tg' : 'small';
         const lim = await limited(env, req, bucket);
         if (lim) return lim;
       }
       if (p === '/api/gate' && req.method === 'POST') return gateOpen(env, req);
+      if (p === '/api/hit' && req.method === 'POST') return hit(env, req);
       if (p === '/api/orders' && req.method === 'POST') return createOrder(env, req, origin);
       if (p === '/api/tg/orders' && req.method === 'POST') return tgMyOrders(env, req);
       if (p === '/api/tg/opauth' && req.method === 'POST') return tgOpAuth(env, req);

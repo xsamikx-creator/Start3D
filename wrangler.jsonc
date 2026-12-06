@@ -23,7 +23,7 @@
     { "pattern": "www.start3d.az", "custom_domain": true }
   ],
   // Daily free-print draw at 20:00 Baku time (16:00 UTC)
-  "triggers": { "crons": ["0 16 * * *", "*/5 * * * *"] }, // daily free-print draw; bridge watchdog
+  "triggers": { "crons": ["0 16 * * *", "*/5 * * * *", "55 19 * * *"] }, // free-print draw 20:00; bridge watchdog; daily report 23:55 (Baku)
   // Keep variables added in the dashboard (CARD_TEXT with payment details lives only there).
   "keep_vars": true,
   "vars": {

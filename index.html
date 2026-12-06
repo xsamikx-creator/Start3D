@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com 'sha256-9a9Iek3CBswFk6w8Le8wrVJPU8x7ahOIy+7Max4S2P0=' 'sha256-R2Dyv+K8ZrARdA8VkPBOJFAJ1nZvOYqYP8YT+jG0h6o='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com 'sha256-9a9Iek3CBswFk6w8Le8wrVJPU8x7ahOIy+7Max4S2P0=' 'sha256-4q5dVKUSrawjUd1kgLKXb4ffEqn+Blhf05aLLabAAZU='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
 <script>/* old copies of the site (GitHub Pages, workers.dev) open the real one */ if (/github\.io$|workers\.dev$/i.test(location.hostname)) location.replace("https://start3d.az/" + location.hash);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -1738,7 +1738,7 @@ async function vpPump(){
 async function vpList(){
   VP.listAt = Date.now();
   try {
-    const j = await api(`/api/cam/${VP.pid}/vlist?${VP.qs}since=${Math.max(0, VP.next)}`);
+    const j = await api(`/api/cam/${VP.pid}/vlist?${VP.qs}since=${Math.max(0, VP.next)}`); if (j.segs && j.segs.length && !OPTOK) hitSend(true);
     VP.wait = j.wait || 0; VP.on = !!j.on;
     let segs = j.segs || [];
     if (VP.next < 0) segs = segs.slice(-2); // ~5–8 s cushion: smooth playback without stops
@@ -1767,7 +1767,7 @@ function makeVPlayer(v, pid, qs){
   const list = async () => {
     P.listAt = Date.now();
     try {
-      const j = await api(`/api/cam/${pid}/vlist?${qs}since=${Math.max(0, P.next)}`);
+      const j = await api(`/api/cam/${pid}/vlist?${qs}since=${Math.max(0, P.next)}`); if (j.segs && j.segs.length && !OPTOK) hitSend(true);
       let segs = j.segs || []; if (P.next < 0) segs = segs.slice(-2);
       for (const x of segs){ P.queue.push(x); P.next = Math.max(P.next, x.n); }
       pump();
@@ -1903,6 +1903,27 @@ async function tgOps(){
     $('nav-ops').hidden = false; location.hash = 'ops'; loadOps(); full();
   } catch(e){ toast(e.message === 'bad_init' ? 'Откройте панель заново кнопкой в Telegram' : e.message); }
 }
+// One anonymous mark per browser per day (where the visitor came from) and one when they watch the live video:
+// a random id kept in this browser, nothing personal. The operators get the day's numbers at 23:55.
+function hitSrc(){
+  const ua = navigator.userAgent, r = document.referrer || '', u = (new URLSearchParams(location.search).get('utm_source') || '') + ' ';
+  if (/instagram/i.test(u + ua + r)) return 'instagram';
+  if (TG || /telegram|t\.me/i.test(u + r)) return 'telegram';
+  if (/whatsapp|wa\.me/i.test(u + r)) return 'whatsapp';
+  if (/tiktok/i.test(u + ua + r)) return 'tiktok';
+  if (/facebook|fb\.com/i.test(u + r) || /FBAN|FBAV/.test(ua)) return 'facebook';
+  if (/google\./i.test(r)) return 'google';
+  return !r || r.includes(location.host) ? 'direct' : 'other';
+}
+function hitSend(live){
+  try {
+    const day = new Date(Date.now() + 4 * 3600e3).toISOString().slice(0, 10), key = live ? 's3d-hitl' : 's3d-hit';
+    if (localStorage.getItem(key) === day) return;
+    let vid = localStorage.getItem('s3d-vid'); if (!vid){ vid = Math.random().toString(36).slice(2) + Date.now().toString(36); localStorage.setItem('s3d-vid', vid); }
+    localStorage.setItem(key, day);
+    fetch('/api/hit', {method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({vid, src: hitSrc(), live: !!live}), keepalive: true}).catch(() => {});
+  } catch(e){}
+}
 // On the real site the demo mode never shows: if the server doesn't answer, say so and keep trying.
 const PROD = /(^|\.)start3d\.az$/.test(location.hostname);
 if (PROD) document.body.classList.add('online');
@@ -1921,7 +1942,7 @@ async function detectServer(){
     if (S.orders.length !== n) save();
     if (route() === 'admin') location.hash = 'home';
     $('nav-ops').hidden = !OPTOK; if (OPTOK) loadOps();
-    full(); badges(); loadLive(); tgOrders(); tgOps();
+    full(); badges(); loadLive(); tgOrders(); tgOps(); if (!OPTOK) hitSend(false);
   } } catch(e){ if (PROD) srvRetry(); }
 }
 const serverBody = (o, extra) => Object.assign({client:o.client, contact:o.contact, ch:o.ch, email:o.email, name:o.name, mat:o.mat, color:o.color, colorName:colorName(o.color),
