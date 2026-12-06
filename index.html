@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com 'sha256-9a9Iek3CBswFk6w8Le8wrVJPU8x7ahOIy+7Max4S2P0=' 'sha256-Z8lGrDYQgLCMWJjcuuKav054qnc6sr3aF4D4WZFNvNk='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com 'sha256-9a9Iek3CBswFk6w8Le8wrVJPU8x7ahOIy+7Max4S2P0=' 'sha256-R2Dyv+K8ZrARdA8VkPBOJFAJ1nZvOYqYP8YT+jG0h6o='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
 <script>/* old copies of the site (GitHub Pages, workers.dev) open the real one */ if (/github\.io$|workers\.dev$/i.test(location.hostname)) location.replace("https://start3d.az/" + location.hash);</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#10162B">
@@ -563,6 +563,7 @@ header.open .logo .mark i:nth-child(3){transform:translateY(-6px) rotate(-45deg)
 .lightbox button{background:rgba(255,255,255,.12);color:#fff;border-color:rgba(255,255,255,.2)}
 @media (max-width:760px){.fr-now{grid-template-columns:1fr}}
 /* real site: no demo banner, no demo operator panel for visitors */
+.srv-down{margin:8px 0;padding:8px 12px;border-radius:10px;background:rgba(255,120,80,.12);border:1px solid rgba(255,120,80,.35);font-size:13px;text-align:center}
 .online .demo-note, .online nav a[data-route="admin"]{display:none}
 /* operator panel */
 .ops-tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px}
@@ -694,6 +695,7 @@ html .lang-pr .langs button[aria-pressed="true"]{background:rgba(255,255,255,.08
   </div>
 </header>
 <p class="demo-note" data-i="demo"></p>
+<p class="srv-down" id="srv-down" data-i="srv_down" role="status" hidden></p>
 
 <div class="wrap">
 
@@ -1079,7 +1081,7 @@ fr_p:['Model linkini göndərin və ya nə çap etmək istədiyinizi yazın. Hə
 fr_link:['Model linki (MakerWorld, Printables, Thingiverse…)','Ссылка на модель (MakerWorld, Printables, Thingiverse…)','Посилання на модель (MakerWorld, Printables, Thingiverse…)','Model link (MakerWorld, Printables, Thingiverse…)'],
 fr_idea:['Və ya nə çap edək və nə üçün','Или что напечатать и зачем','Або що надрукувати й навіщо','Or what to print and why'],
 fr_idea_ph:['Məsələn: qızım üçün adı yazılmış brelok','Например: брелок с именем для дочки','Наприклад: брелок з іменем для доньки','e.g. a keychain with my daughter\'s name'],
-fr_agree:['Qaydalarla razıyam: 105 q-a qədər, 4 saata qədər, PLA, 1 ədəd; çap canlı yayımda adımla göstərilə bilər','С правилами согласен(на): до 105 г, до 4 ч, PLA, 1 шт.; печать могут показать в эфире с моим именем','З правилами згоден(на): до 105 г, до 4 год, PLA, 1 шт.; друк можуть показати в ефірі з моїм ім\'ям','I accept the rules: up to 105 g, up to 4 h, PLA, 1 piece; the print may be streamed live with my name'],
+fr_agree:['Qaydalarla razıyam: 108 q-a qədər, 4 saata qədər, PLA, 1 ədəd; çap canlı yayımda adımla göstərilə bilər','С правилами согласен(на): до 108 г, до 4 ч, PLA, 1 шт.; печать могут показать в эфире с моим именем','З правилами згоден(на): до 108 г, до 4 год, PLA, 1 шт.; друк можуть показати в ефірі з моїм ім\'ям','I accept the rules: up to 108 g, up to 4 h, PLA, 1 piece; the print may be streamed live with my name'],
 fr_send:['Müraciət göndər','Отправить заявку','Надіслати заявку','Send application'],
 fr_rules_h:['Qaydalar','Правила','Правила','Rules'],
 fr_left:['Seçimə qədər','До розыгрыша','До розіграшу','Until the draw'],
@@ -1105,7 +1107,7 @@ fr_e_won:['Son 30 gündə artıq qalib olmusunuz — bir az sonra yenidən işti
 fr_e_net:['Göndərmək alınmadı, bir az sonra yenidən cəhd edin.','Не получилось отправить, попробуйте чуть позже.','Не вдалося надіслати, спробуйте трохи згодом.','Could not send, please try again shortly.'],
 fr_rules:[
  ['Hər gün <b>bir qalib</b>. Seçim Bakı vaxtı ilə 20:00-da yoxlanmış müraciətlər arasından təsadüfi aparılır.','Каждый день <b>один победитель</b>. Розыгрыш в 20:00 по Баку — случайный выбор среди заявок, прошедших проверку.','Щодня <b>один переможець</b>. Розіграш о 20:00 за Баку — випадковий вибір серед перевірених заявок.','<b>One winner</b> every day, drawn at random at 20:00 Baku time among checked applications.'],
- ['Limit: <b>1 detal, 105 q-a qədər plastik, 4 saata qədər çap, 150×150×150 mm-ə qədər</b>. Material PLA, rəng mövcud olanlardan.','Лимит: <b>1 деталь, до 105 г пластика, до 4 ч печати, до 150×150×150 мм</b>. Материал PLA, цвет из наличия.','Ліміт: <b>1 деталь, до 105 г пластику, до 4 год друку, до 150×150×150 мм</b>. Матеріал PLA, колір із наявних.','Limit: <b>1 part, up to 105 g of plastic, up to 4 h of printing, up to 150×150×150 mm</b>. PLA in a colour we have in stock.'],
+ ['Limit: <b>1 detal, 108 q-a qədər plastik, 4 saata qədər çap, 150×150×150 mm-ə qədər</b>. Material PLA, rəng mövcud olanlardan.','Лимит: <b>1 деталь, до 108 г пластика, до 4 ч печати, до 150×150×150 мм</b>. Материал PLA, цвет из наличия.','Ліміт: <b>1 деталь, до 108 г пластику, до 4 год друку, до 150×150×150 мм</b>. Матеріал PLA, колір із наявних.','Limit: <b>1 part, up to 108 g of plastic, up to 4 h of printing, up to 150×150×150 mm</b>. PLA in a colour we have in stock.'],
  ['Bir nömrədən gündə <b>bir müraciət</b>. Qalib yenidən <b>30 gündən sonra</b> iştirak edə bilər.','С одного номера — <b>одна заявка в день</b>. Победитель может снова участвовать <b>через 30 дней</b>.','З одного номера — <b>одна заявка на день</b>. Переможець може знову брати участь <b>через 30 днів</b>.','<b>One application per phone number per day</b>. A winner can take part again <b>after 30 days</b>.'],
  ['Olmaz: silah və onun hissələri, 18+, təhqiramiz məzmun, satış üçün başqasının brendi, lisenziyası qadağan edən modellər. Operator səbəbsiz imtina edə bilər.','Нельзя: оружие и его детали, 18+, оскорбительное, чужие бренды на продажу, модели с запретом в лицензии. Оператор может отклонить заявку без объяснения причин.','Не можна: зброя та її деталі, 18+, образливе, чужі бренди на продаж, моделі із забороною в ліцензії. Оператор може відхилити заявку без пояснень.','Not allowed: weapons or their parts, 18+, offensive content, other brands for resale, models whose licence forbids it. The operator may decline without giving a reason.'],
  ['Model limitdən böyükdürsə — kiçildilmiş surətini və ya endirimli çap təklif edərik.','Если модель больше лимита — предложим уменьшенную копию или печать со скидкой.','Якщо модель більша за ліміт — запропонуємо зменшену копію або друк зі знижкою.','If the model is over the limit, we offer a scaled-down copy or a discounted print.'],
@@ -1114,6 +1116,7 @@ fr_rules:[
 ],
 nav_orders:['Sifarişlərim','Мои заказы','Мої замовлення','My orders'],
 nav_admin:['Operator','Оператор','Оператор','Operator'],
+srv_down:['Serverlə əlaqə yoxdur — bir neçə saniyədən sonra yenidən cəhd edirik…','Нет связи с сервером — пробуем ещё раз через несколько секунд…','Немає зв\'язку з сервером — пробуємо ще раз за кілька секунд…','Can\'t reach the server — trying again in a few seconds…'],
 demo:['Demo versiya: qiymət həqiqi hesablanır; çap, ödəniş, kamera və mesajlar simulyasiyadır.','Демо: цены считаются по-настоящему; печать, оплата, камера и сообщения — симуляция.','Демо: ціни рахуються по-справжньому; друк, оплата, камера й повідомлення — симуляція.','Demo: prices are calculated for real; printing, payment, camera and messages are simulated.'],
 h1a:['Yüklə.','Загрузи.','Завантаж.','Upload.'],
 h1b:['Bax.','Смотри.','Дивись.','Watch.'],
@@ -1899,17 +1902,26 @@ async function tgOps(){
     $('nav-ops').hidden = false; location.hash = 'ops'; loadOps(); full();
   } catch(e){ toast(e.message === 'bad_init' ? 'Откройте панель заново кнопкой в Telegram' : e.message); }
 }
+// On the real site the demo mode never shows: if the server doesn't answer, say so and keep trying.
+const PROD = /(^|\.)start3d\.az$/.test(location.hostname);
+if (PROD) document.body.classList.add('online');
+let srvTry = 0;
+function srvRetry(){
+  srvTry++;
+  const n = $('srv-down'); if (n) n.hidden = srvTry < 2; // one slow answer is not worth a warning
+  setTimeout(detectServer, Math.min(30000, 2000 * srvTry));
+}
 async function detectServer(){
   if (!/^https?:$/.test(location.protocol) || /claude\.ai|claudeusercontent|github\.io/.test(location.host)) return;
-  try { const j = await api('/api/health'); if (j.ok) {
-    SERVER = j; document.body.classList.add('online');
+  try { const j = await api('/api/health'); if (!j.ok) throw new Error('down'); {
+    SERVER = j; document.body.classList.add('online'); srvTry = 0; if ($('srv-down')) $('srv-down').hidden = true;
     // real site: drop the demo orders and alerts that seed the offline demo
     const n = S.orders.length; S.orders = S.orders.filter(o => o.server); S.alerts = [];
     if (S.orders.length !== n) save();
     if (route() === 'admin') location.hash = 'home';
     $('nav-ops').hidden = !OPTOK; if (OPTOK) loadOps();
     full(); badges(); loadLive(); tgOrders(); tgOps();
-  } } catch(e){}
+  } } catch(e){ if (PROD) srvRetry(); }
 }
 const serverBody = (o, extra) => Object.assign({client:o.client, contact:o.contact, ch:o.ch, email:o.email, name:o.name, mat:o.mat, color:o.color, colorName:colorName(o.color),
   qty:o.qty, grams:o.grams, hours:o.hours, layers:o.layers, lo:o.lo, hi:o.hi, check:o.check, comment:o.comment, pub:o.pub, copy:o.copy,
@@ -1939,6 +1951,7 @@ async function uploadOrderFiles(o, files){
   if (failed.length) toast(t('upload_failed', {f: failed.join(', ')}));
 }
 async function pushOrder(o, extra){
+  if (!SERVER && PROD){ toast(t('srv_down')); return false; } // never pretend an order went through
   if (!SERVER) return true;
   try {
     const r = await api('/api/orders', serverBody(o, extra));
@@ -3014,6 +3027,7 @@ $('free-form').addEventListener('submit', async e => {
   if (!contactOk(contact)) return fail('need_contact', $('fr-phone'));
   if (!(link && linkInfo(link)) && idea.length < 10) return fail('fr_e_model', $('fr-link'));
   if (!$('fr-agree').checked) return fail('fr_e_agree', $('fr-agree'));
+  if (!SERVER && PROD) return fail('fr_e_net'); // the real site never fakes an application
   $('fr-send').disabled = true;
   let r = null;
   if (SERVER){

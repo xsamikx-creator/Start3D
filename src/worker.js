@@ -287,7 +287,7 @@ function opText(o) {
     d.receipt ? '🧾 Чек приложен (ниже в чате)' : '',
     d.sup ? '🧩 По модели нужны поддержки (сайт заложил +12% пластика)' : '',
     d.deliv ? '🚚 Курьер по Баку: +3 AZN (входит в цену)' : '🏠 Самовывоз',
-    d.free ? '🎁 <b>Бесплатная печать дня</b> — цена 0, лимит 105 г / 4 ч, PLA' : '',
+    d.free ? '🎁 <b>Бесплатная печать дня</b> — цена 0, лимит 108 г / 4 ч, PLA' : '',
     d.phoneAsk ? '📞 Telegram по номеру ещё не подтвердил, что заказ его' : '',
     d.phoneDenied ? '⚠️ <b>Владелец номера ответил, что заказ не его</b>' : '',
     d.disc ? `Скидка, заявленная клиентом: −${d.discPct || 0}% (${esc(d.disc)}) — проверьте` : '',
@@ -1642,7 +1642,7 @@ function freeText(a) {
   return [`🎁 <b>Бесплатная печать дня · заявка №${a.id}</b>`, `Розыгрыш: ${a.day} в 20:00 · ${FREE_STATUS[a.status] || a.status}`,
     `${esc(a.name)} · ${esc(a.contact || '')} · ${a.tg_chat_id ? 'Telegram ✓' : 'бот не подключён'}`,
     a.link ? `🔗 <a href="${esc(a.link).replace(/"/g, '&quot;')}">Модель</a>` : '', a.idea ? `«${esc(a.idea)}»` : '',
-    a.status === 'new' ? 'Проверьте: до 105 г, до 4 ч печати, до 150 мм, PLA, 1 шт., без оружия и 18+.' : '',
+    a.status === 'new' ? 'Проверьте: до 108 г, до 4 ч печати, до 150 мм, PLA, 1 шт., без оружия и 18+.' : '',
     a.order_id ? `Заказ: ${a.order_id}` : ''].filter(Boolean).join('\n');
 }
 const freeButtons = (a) => ['new', 'ok', 'no'].includes(a.status) ? [[{ text: a.status === 'ok' ? '✅ Подходит ✓' : '✅ Подходит', callback_data: `fo:${a.id}` }, { text: a.status === 'no' ? '❌ Не подходит ✓' : '❌ Не подходит', callback_data: `fx:${a.id}` }]] : [];
