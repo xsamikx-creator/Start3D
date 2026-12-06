@@ -87,6 +87,7 @@ const TX = {
   phone_ask: ['📞 Nömrənizlə Start3D-də sifariş verildi: {id} «{name}», ad: {client}. Bu sizsiniz?', '📞 На ваш номер оформлен заказ в Start3D: {id} «{name}», имя: {client}. Это вы?', '📞 На ваш номер оформлено замовлення в Start3D: {id} «{name}», ім\'я: {client}. Це ви?', '📞 An order was placed at Start3D with your number: {id} "{name}", name: {client}. Was it you?'],
   phone_yes: ['Bəli, mənimdir', 'Да, это мой заказ', 'Так, це моє', 'Yes, it is mine'],
   phone_no: ['Xeyr, mən deyiləm', 'Нет, это не я', 'Ні, це не я', 'No, not me'],
+  linked_other: ['Bu sifariş artıq başqa Telegram hesabına bağlanıb. Sizinkidirsə, operatora yazın: @strt3d', 'Этот заказ уже привязан к другому аккаунту Telegram. Если заказ ваш — напишите оператору: @strt3d', 'Це замовлення вже прив\'язане до іншого акаунта Telegram. Якщо воно ваше — напишіть оператору: @strt3d', 'This order is already linked to another Telegram account. If it is yours, message the operator: @strt3d'],
   received: ['📥 {id} sifarişi alındı: {name}. Operator 2 saat ərzində yoxlayacaq.', '📥 Заказ {id} принят: {name}. Оператор проверит его в течение 2 часов.', '📥 Замовлення {id} прийнято: {name}. Оператор перевірить його протягом 2 годин.', '📥 Order {id} received: {name}. An operator will check it within 2 hours.'],
   ask_phone: ['Nömrənizi paylaşın — bu nömrə ilə bütün sifarişlər avtomatik bura gələcək, linksiz.', 'Поделитесь номером — тогда все заказы на этот номер будут приходить сюда автоматически, без ссылок.', 'Поділіться номером — тоді всі замовлення на цей номер надходитимуть сюди автоматично, без посилань.', 'Share your number and every order with this number will arrive here automatically, no links needed.'],
   share_btn: ['📱 Nömrəni paylaş', '📱 Поделиться номером', '📱 Поділитися номером', '📱 Share my number'],
@@ -355,7 +356,7 @@ async function createOrder(env, req, origin) {
   const email = ch === 'email' ? clip(b.email, 120) : null;
   if (ch === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return json({ error: 'need_email' }, 400);
   const seq = await env.DB.prepare("INSERT INTO kv(k,v) VALUES('seq','1031') ON CONFLICT(k) DO UPDATE SET v=CAST(v AS INTEGER)+1 RETURNING v").first();
-  const id = 'S3D-' + seq.v, code = rnd(6), t = now();
+  const id = 'S3D-' + seq.v, code = rnd(12), t = now();
   const data = {
     name: clip(b.name, 80), mat: ['PLA', 'PETG', 'ABS', 'ASA', 'TPU'].includes(b.mat) ? b.mat : 'PLA', colorName: clip(b.colorName, 20), color: Math.max(0, Math.min(6, +b.color || 0)), layers: Math.max(1, Math.min(5000, +b.layers || 200)), qty: Math.max(1, Math.min(500, +b.qty || 1)), sup: !!b.sup,
     grams: +b.grams || 0, hours: +b.hours || 0, check: clip(b.check, 200), comment: clip(b.comment, 500),
@@ -421,9 +422,17 @@ function publicOrder(env, o, live) {
     shot: d.shotPub ? d.shotAt : 0,
   };
 }
-async function readOrder(env, id, code) {
+// Guessing order codes: after 30 wrong ones from an address within an hour, that address gets nothing more for the hour.
+async function codeGuard(env, req, fail) {
+  const ip = req.headers.get('cf-connecting-ip') || 'x', w = Math.floor(now() / 3600e3), k = `badcode:${ip}:${w}`;
+  if (fail) { await env.DB.prepare('INSERT INTO rl(k,n,exp) VALUES(?,1,?) ON CONFLICT(k) DO UPDATE SET n=n+1').bind(k, (w + 1) * 3600e3).run(); return false; }
+  const r = await env.DB.prepare('SELECT n FROM rl WHERE k=?').bind(k).first();
+  return (r?.n || 0) >= 30;
+}
+async function readOrder(env, id, code, req) {
+  if (req && (await codeGuard(env, req))) return json({ error: 'too_many' }, 429);
   const o = await getOrder(env, id);
-  if (!o || o.code !== code) return json({ error: 'not_found' }, 404);
+  if (!o || o.code !== code) { if (req) await codeGuard(env, req, true); return json({ error: 'not_found' }, 404); }
   return json(publicOrder(env, o, await liveFor(env, o)));
 }
 // Frames arrive about once a minute while nobody watches, so a frame counts as live for 2.5 minutes.
@@ -490,7 +499,7 @@ async function bridgeStatus(env, req, origin, pid) {
 }
 async function extOrderStart(env, origin, pid, st) {
   const seq = await env.DB.prepare("INSERT INTO kv(k,v) VALUES('seq','1031') ON CONFLICT(k) DO UPDATE SET v=CAST(v AS INTEGER)+1 RETURNING v").first();
-  const id = 'S3D-' + seq.v, code = rnd(6), t = now();
+  const id = 'S3D-' + seq.v, code = rnd(12), t = now();
   const data = { name: st.task || 'Печать вне сайта', autoName: true, ext: true, printer: pid, qty: 1, mat: '' };
   await env.DB.prepare(`INSERT INTO orders (id, code, status, client, contact, ch, email, lang, price, lo, hi, data, created_at, updated_at)
     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(id, code, 'printing', 'Вне сайта', '', 'tg', null, 'ru', null, null, null, JSON.stringify(data), t, t).run();
@@ -1121,12 +1130,16 @@ async function onUpdate(env, u, origin) {
       if (o && String(o.tg_chat_id) === String(chat.id)) { await feedback(env, origin, o, text); return say(tx('question_sent', o.lang)); }
     }
   }
-  if (text.startsWith('/start')) console.log('start', JSON.stringify(text));
   // An order code in any form: "/start S3D-1032_abc123", "S3D-1032 abc123", "S3D-1032-abc123".
-  const code = text.match(/(S3D-\d+)[\s_-]+([a-z0-9]{6})\b/i);
+  const code = text.match(/(S3D-\d+)[\s_-]+([a-z0-9]{6,16})\b/i);
   if (code) {
     const o = await getOrder(env, code[1].toUpperCase());
     if (!o || o.code !== code[2].toLowerCase()) return say(tx('bad_link', lang));
+    if (o.tg_chat_id && String(o.tg_chat_id) !== String(chat.id)) { // the link only binds an order once
+      const opc = await kvGet(env, 'operator_chat');
+      if (opc) await tg(env, 'sendMessage', { chat_id: Number(opc), text: `⚠️ ${o.id}: по ссылке заказа пытались привязать другой Telegram (${from.first_name || ''} ${from.username ? '@' + from.username : ''}, id ${from.id}). Заказ остался у прежнего аккаунта. Если клиент сменил аккаунт — уточните у него.` });
+      return say(tx('linked_other', lang));
+    }
     const n = await setStatus(env, o.id, { tg_chat_id: chat.id });
     await refreshOperatorMsg(env, n);
     await say(tx('linked', n.lang, { id: n.id, st: tx('st_' + n.status, n.lang) }),
@@ -1682,6 +1695,8 @@ async function dayReport(env, day) {
 
 /* ---------- before the launch: the site only for those with a pass ---------- */
 const GATE_DAYS = 30;
+const PAGE_HEADERS = { 'strict-transport-security': 'max-age=31536000', 'x-content-type-options': 'nosniff', 'referrer-policy': 'strict-origin-when-cross-origin' };
+const FRAME_CSP = "frame-ancestors 'self' https://web.telegram.org https://*.telegram.org"; // Telegram Web opens the Mini App in a frame
 const cookieOf = (req, name) => (String(req.headers.get('cookie') || '').match(new RegExp('(?:^|;\\s*)' + name + '=([A-Za-z0-9]+)')) || [])[1];
 async function gatePass(env, req) {
   const t = cookieOf(req, 's3d_gate');
@@ -1723,7 +1738,7 @@ input{background:#1A2244;border:1px solid #33407A;color:#F2F4FA;border-radius:10
 </div><script src="/gate.js"></script></body></html>`;
 
 // The "/" menu: clients see their two commands; the operators' group and the owner's private chat see every command.
-const CMDS_V = '7';
+const CMDS_V = '8';
 const CLIENT_CMDS = [{ command: 'orders', description: 'Мои заказы' }, { command: 'me', description: 'Мой номер в боте' }];
 const OP_CMDS = [
   { command: 'panel', description: 'Вход в панель оператора на сайте' },
@@ -1858,9 +1873,11 @@ async function drawFree(env, origin, day, manual) {
     return { msg, posted: !manual };
   }
   const win = pool[crypto.getRandomValues(new Uint32Array(1))[0] % pool.length];
-  await kvSet(env, 'free_drawn:' + day, win.id);
+  // claim the day atomically: of two draws running at the same moment only one gets the row
+  const claim = await env.DB.prepare('INSERT INTO kv(k,v) VALUES(?,?) ON CONFLICT(k) DO NOTHING RETURNING k').bind('free_drawn:' + day, String(win.id)).first();
+  if (!claim) return { msg: `Розыгрыш за ${day} уже проведён.` };
   const seq = await env.DB.prepare("INSERT INTO kv(k,v) VALUES('seq','1031') ON CONFLICT(k) DO UPDATE SET v=CAST(v AS INTEGER)+1 RETURNING v").first();
-  const id = 'S3D-' + seq.v, code = rnd(6), t = now();
+  const id = 'S3D-' + seq.v, code = rnd(12), t = now();
   const data = { name: 'Бесплатная печать дня', title: null, mat: 'PLA', colorName: '', color: 0, layers: 200, qty: 1, grams: 0, hours: 0, comment: win.idea || '', pub: true, copy: false,
     free: true, kind: win.link ? 'link' : 'photo', link: win.link, phone9: win.phone };
   await env.DB.prepare(`INSERT INTO orders (id, code, status, client, contact, ch, email, lang, tg_chat_id, price, lo, hi, data, created_at, updated_at)
@@ -1948,7 +1965,7 @@ async function opCreateOrder(env, req, origin, who) {
   if (contact.replace(/\D/g, '').length < 7) return json({ error: 'Укажите телефон клиента' }, 400);
   if (price < MIN_ORDER || price > 100000) return json({ error: `Цена от ${MIN_ORDER} AZN` }, 400);
   const seq = await env.DB.prepare("INSERT INTO kv(k,v) VALUES('seq','1031') ON CONFLICT(k) DO UPDATE SET v=CAST(v AS INTEGER)+1 RETURNING v").first();
-  const id = 'S3D-' + seq.v, code = rnd(6), t = now();
+  const id = 'S3D-' + seq.v, code = rnd(12), t = now();
   const data = { name: clip(b.name, 80) || 'Модель', mat: ['PLA', 'PETG', 'ABS', 'ASA', 'TPU'].includes(b.mat) ? b.mat : 'PLA', colorName: clip(b.colorName, 20),
     qty: Math.max(1, Math.min(500, Math.round(+b.qty || 1))), grams: +b.grams || 0, hours: +b.hours || 0, phone9: normPhone(contact), kind: 'link',
     link: /^https?:\/\/[^\s"<>]+$/.test(String(b.link || '')) ? clip(b.link, 400) : null, comment: clip(b.comment, 500), opNote: clip(b.note, 300),
@@ -2044,9 +2061,13 @@ export default {
       // Before the launch the site itself is not sent to visitors at all: they get the "coming soon" page.
       // A pass (cookie) comes from the team password, an operator login from Telegram, or a client's order link.
       if ((p === '/' || p === '/index.html') && !(await kvGet(env, 'launched')) && !(await gatePass(env, req)))
-        return new Response(SOON_HTML, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex, nofollow',
-          'content-security-policy': "default-src 'self'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'self'" } });
-      return env.ASSETS.fetch(req);
+        return new Response(SOON_HTML, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex, nofollow', ...PAGE_HEADERS,
+          'content-security-policy': "default-src 'self'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'self'; " + FRAME_CSP } });
+      const r = await env.ASSETS.fetch(req);
+      if (p !== '/' && p !== '/index.html') return r;
+      const h = new Headers(r.headers); for (const [k, v] of Object.entries(PAGE_HEADERS)) h.set(k, v);
+      h.set('content-security-policy', FRAME_CSP); // the rest of the policy is in the page itself
+      return new Response(r.body, { status: r.status, headers: h });
     }
     try {
       await init(env);
@@ -2107,7 +2128,7 @@ export default {
         return b[1] === 'status' ? bridgeStatus(env, req, origin, b[2]) : bridgeFrame(env, req, b[2]);
       }
       let m = p.match(/^\/api\/orders\/(S3D-\d+)$/);
-      if (m && req.method === 'GET') return readOrder(env, m[1], url.searchParams.get('code'));
+      if (m && req.method === 'GET') return readOrder(env, m[1], url.searchParams.get('code'), req);
       m = p.match(/^\/api\/orders\/(S3D-\d+)\/shot$/);
       if (m) return orderShot(env, req, url, m[1], url.searchParams.get('code'));
       m = p.match(/^\/api\/orders\/(S3D-\d+)\/photo\/(\d)$/);

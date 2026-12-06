@@ -28,7 +28,7 @@
   "keep_vars": true,
   "vars": {
     "BOT_USERNAME": "Strt3d_bot",
-    "ADMIN_TG_ID": "",
+    "ADMIN_TG_ID": "1369058138", // the owner (Samir); /admin can no longer change it
     "DEPOSIT_PCT": "50",
     // main address of the site; empty = use whatever address the request came to
     "PUBLIC_ORIGIN": "https://start3d.az"
