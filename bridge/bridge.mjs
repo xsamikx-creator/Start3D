@@ -162,7 +162,11 @@ function bambuCamera6000(p, onFrame, onFail) {
 
 /* ---------- any camera via ffmpeg (Bambu RTSPS 322, Tapo RTSP, …) ---------- */
 const hasFfmpeg = () => { try { return spawnSync('ffmpeg', ['-version']).status === 0; } catch { return false; } };
+// A video camera keeps ONE connection (the video streamer), which also writes a fresh still every 2 s.
+// Stills for the site and timelapse come from that file: extra logins make Tapo/Imou lock the camera.
+const SNAPS = {}; // camera url → () => jpeg Buffer | null
 function ffmpegSnapshot(url, vf) {
+  if (SNAPS[url]) { const b = SNAPS[url](); return b ? Promise.resolve(b) : Promise.reject(new Error('видеокамера ещё не дала кадр')); }
   return new Promise((resolve, reject) => {
     const ff = spawn('ffmpeg', ['-loglevel', 'error', ...videoInput(url), '-frames:v', '1', ...(vf ? ['-vf', vf] : []), '-q:v', '7', '-f', 'image2', '-vcodec', 'mjpeg', 'pipe:1']);
     const chunks = []; const t = setTimeout(() => ff.kill('SIGKILL'), 15000);
@@ -226,7 +230,7 @@ function camera(p) {
     mode = 'ffmpeg'; log(p.id, 'камера: беру кадры через ffmpeg');
     const loop = async () => {
       try { latest = await ffmpegSnapshot(rtspUrl, [rotFilter(p), "scale='if(gte(iw,ih),min(960,iw),-2)':'if(gte(iw,ih),-2,min(960,ih))'"].filter(Boolean).join(',')); record(latest); } catch (e) { log(p.id, 'камера ffmpeg:', e.message); }
-      setTimeout(loop, p.video ? 30000 : isPrinting(p) ? 300 : watched ? FAST_MS : 20000);
+      setTimeout(loop, p.video ? (latest ? 30000 : 3000) : isPrinting(p) ? 300 : watched ? FAST_MS : 20000);
     };
     loop();
   };
@@ -292,7 +296,10 @@ function videoStreamer(p) {
       '-b:v', `${p.videoKbps || 1000}k`, '-maxrate', `${Math.round((p.videoKbps || 1000) * 1.4)}k`, '-bufsize', `${Math.round((p.videoKbps || 1000) * 2.8)}k`,
       '-g', String(p.videoFps || 15), '-keyint_min', String(p.videoFps || 15), '-sc_threshold', '0', // a key frame every second
       '-f', 'hls', '-hls_time', '1', '-hls_list_size', '20', '-hls_segment_type', 'fmp4', '-hls_fmp4_init_filename', 'init.mp4', // 1-second pieces: close to real time
-      '-hls_segment_filename', path.join(dir, 's%06d.m4s'), path.join(dir, 'live.m3u8')];
+      '-hls_segment_filename', path.join(dir, 's%06d.m4s'), path.join(dir, 'live.m3u8'),
+      // second output from the same connection: a still every 2 s for the site and timelapse
+      '-an', '-vf', [rotFilter(p), "scale='if(gte(iw,ih),min(1280,iw),-2)':'if(gte(iw,ih),-2,min(1280,ih))'", 'fps=1/2'].filter(Boolean).join(','),
+      '-update', '1', '-q:v', '7', '-f', 'image2', path.join(dir, 'still.jpg')];
     const me = spawn('ffmpeg', args, { cwd: dir }); ff = me; const myDir = dir;
     let errText = '';
     me.stderr.on('data', (d) => { errText = (errText + d).slice(-400); });
@@ -300,13 +307,15 @@ function videoStreamer(p) {
       if (ff !== me) return; // already replaced by the watchdog
       ff = null;
       // camera off / unreachable: retry quickly while the video is needed, otherwise back off (up to a minute) and log less
-      fails++; nextTry = Date.now() + (isPrinting(p) ? 2000 : Math.min(60000, 2000 * 2 ** Math.min(fails, 5)));
+      // a wrong login (401) is never retried quickly: cameras lock themselves after a few failed logins
+      fails++; nextTry = Date.now() + (/401|Unauthorized/i.test(errText) ? 60000 : isPrinting(p) ? 2000 : Math.min(60000, 2000 * 2 ** Math.min(fails, 5)));
       if (!stopping && (fails <= 2 || isPrinting(p))) log(p.id, `видео: ffmpeg остановился (${code}) ${errText.trim().split('\n').pop() || ''} — перезапуск`);
       setTimeout(() => { try { fs.rmSync(myDir, { recursive: true, force: true }); } catch {} }, 60000);
     });
     if (fails <= 2) log(p.id, warm ? 'видео: камера подключена' : 'видео: запись началась');
   };
   setInterval(scan, 300);
+  SNAPS[p.video] = () => { try { const f = path.join(dir, 'still.jpg'), st = fs.statSync(f); return ff && Date.now() - st.mtimeMs < 10000 ? fs.readFileSync(f) : null; } catch { return null; } };
   let rotAt = rotOf(p);
   setInterval(() => {
     const want = isPrinting(p);
