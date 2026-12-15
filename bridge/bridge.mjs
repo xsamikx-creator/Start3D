@@ -47,11 +47,17 @@ const PRINTING = ['RUNNING', 'PREPARE', 'PAUSE', 'SLICING'];
 const log = (id, ...a) => console.log(new Date().toLocaleTimeString(), `[${id}]`, ...a);
 
 async function post(url, body, type = 'application/json') {
-  const r = await fetch(SERVER + url, {
-    method: 'POST',
-    headers: { authorization: `Bearer ${KEY}`, 'content-type': type },
-    body: type === 'application/json' ? JSON.stringify(body) : body,
-  });
+  let r;
+  try {
+    r = await fetch(SERVER + url, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${KEY}`, 'content-type': type },
+      body: type === 'application/json' ? JSON.stringify(body) : body,
+      signal: AbortSignal.timeout(20000),
+    });
+  } catch (e) { // "fetch failed" alone says nothing: show the real reason (timeout, DNS, connection reset…)
+    const c = e.cause || {}; throw new Error(`нет связи с сервером (${c.code || c.name || e.name}${c.message ? ': ' + String(c.message).slice(0, 80) : ''})`);
+  }
   if (r.status === 403) throw new Error('сервер отклонил ключ: проверьте bridgeKey и BRIDGE_KEY в Cloudflare');
   if (!r.ok) throw new Error(`сервер ответил ${r.status}`);
   return r.json();
