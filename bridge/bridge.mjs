@@ -375,7 +375,7 @@ function wsOpen(host, port, onText, onOpen, onClose) {
 const CR_STATE = { 0: 'IDLE', 1: 'RUNNING', 2: 'FINISH', 3: 'FAILED', 4: 'FAILED', 5: 'PAUSE' };
 function crealityStatus(p) {
   const state = {}; p._state = state;
-  let lastSent = '', lastAt = 0, seenKeys = false, seenLayers = false, alive = 0; const keysSeen = new Set(); p._wsStart = Date.now();
+  let lastSent = '', lastAt = 0, seenKeys = false, seenLayers = false, alive = 0; const keysSeen = new Set(); p._wsStart = Date.now(); const sample = {}; let sampleAt = 0;
   const connect = () => {
     wsOpen(p.ip, p.wsPort || 9999, (text) => {
       if (text === 'ok') return;
@@ -385,6 +385,9 @@ function crealityStatus(p) {
       // list every field name the printer sends during the first minutes (helps to support a new Creality model)
       const fresh = Object.keys(j).filter((k) => !keysSeen.has(k)); fresh.forEach((k) => keysSeen.add(k));
       if (fresh.length && Date.now() - p._wsStart < 300000) log(p.id, (seenKeys ? 'ещё поля: ' : 'данные принтера: ') + fresh.join(', ')); seenKeys = true;
+      // for support: the latest value of every field, saved next to config.json during the first 15 minutes
+      Object.assign(sample, j);
+      if (Date.now() - p._wsStart < 900000 && Date.now() - sampleAt > 20000) { sampleAt = Date.now(); try { fs.writeFileSync(new URL(`./creality-${p.id}.json`, import.meta.url), JSON.stringify(sample, null, 1)); } catch {} }
       // Creality firmwares name the same things differently (K1/K2 vs Ender-3 V3 / KE): take whichever is there
       const pick = (...names) => { for (const n of names) { const k = Object.keys(j).find((x) => x.toLowerCase() === n.toLowerCase()); if (k !== undefined && j[k] !== '' && j[k] !== null) return j[k]; } return undefined; };
       const prog = pick('printProgress', 'dProgress', 'progress', 'printProgressRate');
