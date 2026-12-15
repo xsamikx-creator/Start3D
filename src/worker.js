@@ -725,7 +725,7 @@ async function cachedBlob(key, ttlSec, load) {
 // the recent visible pieces of a camera, shared by all viewers for a second and a half
 const recentSegs = async (env, pid, preview) => {
   const src = await camSrc(env, pid);
-  return memo(`segs:${src}:${preview ? 1 : 0}`, 1500, async () => (await env.DB.prepare('SELECT n, sess, disc, dur FROM vid_seg WHERE pid=? AND at <= ? ORDER BY n DESC LIMIT 40').bind(src, now() - delayOf(env, preview)).all()).results.reverse());
+  return memo(`segs:${src}:${preview ? 1 : 0}`, 700, async () => (await env.DB.prepare('SELECT n, sess, disc, dur FROM vid_seg WHERE pid=? AND at <= ? ORDER BY n DESC LIMIT 40').bind(src, now() - delayOf(env, preview)).all()).results.reverse());
 };
 const visibleSegs = async (env, pid, since, preview) => ({ results: (await recentSegs(env, pid, preview)).filter((x) => x.n > since) });
 async function camVList(env, url, pid) {

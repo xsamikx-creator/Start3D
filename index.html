@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com 'sha256-9a9Iek3CBswFk6w8Le8wrVJPU8x7ahOIy+7Max4S2P0=' 'sha256-4q5dVKUSrawjUd1kgLKXb4ffEqn+Blhf05aLLabAAZU='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com 'sha256-9a9Iek3CBswFk6w8Le8wrVJPU8x7ahOIy+7Max4S2P0=' 'sha256-t2f+RfFNza4stTqlLToeb7gV6YfmRhlUXl5e89MdbpY='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
 <script>/* old copies of the site (GitHub Pages, workers.dev) open the real one */ if (/github\.io$|workers\.dev$/i.test(location.hostname)) location.replace("https://start3d.az/" + location.hash);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -1697,6 +1697,9 @@ async function playerLoad(pid, o, c){
    Chrome/Android/desktop Safari: Media Source Extensions fed with the delayed fMP4 segments.
    iPhone (no MSE): the native player with the server's HLS playlist. */
 const VMIME = 'video/mp4; codecs="avc1.4D401F"';
+// Operators watch close to real time (small buffer, jump to the newest picture); clients keep a few seconds of cushion.
+const VFAST = () => !!(OPTOK || camTok);
+const VLIVE = () => VFAST() ? { start: 1.5, lag: 3, keep: 0.8, segs: 2, poll: 1000 } : { start: 4, lag: 12, keep: 4, segs: 5, poll: 2500 };
 const VP = { key:'', pid:'', qs:'', ms:null, sb:null, next:-1, sess:null, queue:[], busy:false, listAt:0, started:false, native:false, url:null };
 function vpReset(){
   const v = document.getElementById('cam-v');
@@ -1730,7 +1733,9 @@ async function vpPump(){
   // start once a few seconds are buffered; keep the buffer small
   const b = v.buffered;
   if (b.length){
-    if (!VP.started && b.end(b.length - 1) - b.start(0) >= 6){ VP.started = true; v.currentTime = b.start(0) + .1; v.hidden = false; v.play().catch(() => {}); }
+    const L = VLIVE(), end = b.end(b.length - 1);
+    if (!VP.started && end - b.start(0) >= L.start){ VP.started = true; v.currentTime = Math.max(b.start(0) + .1, end - L.keep); v.hidden = false; v.play().catch(() => {}); }
+    else if (VP.started && end - v.currentTime > L.lag) v.currentTime = end - L.keep; // fell behind: jump to now
     if (VP.started && v.currentTime - b.start(0) > 40 && !VP.sb.updating) setTimeout(() => { try { if (!VP.sb.updating) VP.sb.remove(0, v.currentTime - 20); } catch(e){} }, 0);
     if (VP.started && v.paused && !v.ended) v.play().catch(() => {});
   }
@@ -1741,7 +1746,7 @@ async function vpList(){
     const j = await api(`/api/cam/${VP.pid}/vlist?${VP.qs}since=${Math.max(0, VP.next)}`); if (j.segs && j.segs.length && !OPTOK) hitSend(true);
     VP.wait = j.wait || 0; VP.on = !!j.on;
     let segs = j.segs || [];
-    if (VP.next < 0) segs = segs.slice(-2); // ~5–8 s cushion: smooth playback without stops
+    if (VP.next < 0) segs = segs.slice(-VLIVE().segs); // start near the newest picture
     for (const x of segs){ VP.queue.push(x); VP.next = Math.max(VP.next, x.n); }
     vpPump();
   } catch(e){}
@@ -1759,7 +1764,9 @@ function makeVPlayer(v, pid, qs){
     } catch(e){ P.queue.shift(); P.busy = false; setTimeout(pump, 500); return; }
     const b = v.buffered;
     if (b.length){
-      if (!P.started && b.end(b.length - 1) - b.start(0) >= 6){ P.started = true; v.currentTime = b.start(0) + .1; v.hidden = false; v.play().catch(() => {}); }
+      const L = VLIVE(), end = b.end(b.length - 1);
+      if (!P.started && end - b.start(0) >= L.start){ P.started = true; v.currentTime = Math.max(b.start(0) + .1, end - L.keep); v.hidden = false; v.play().catch(() => {}); }
+      else if (P.started && end - v.currentTime > L.lag) v.currentTime = end - L.keep;
       if (P.started && v.currentTime - b.start(0) > 40) setTimeout(() => { try { if (!P.sb.updating) P.sb.remove(0, v.currentTime - 20); } catch(e){} }, 0);
       if (P.started && v.paused) v.play().catch(() => {});
     }
@@ -1768,7 +1775,7 @@ function makeVPlayer(v, pid, qs){
     P.listAt = Date.now();
     try {
       const j = await api(`/api/cam/${pid}/vlist?${qs}since=${Math.max(0, P.next)}`); if (j.segs && j.segs.length && !OPTOK) hitSend(true);
-      let segs = j.segs || []; if (P.next < 0) segs = segs.slice(-2);
+      let segs = j.segs || []; if (P.next < 0) segs = segs.slice(-VLIVE().segs);
       for (const x of segs){ P.queue.push(x); P.next = Math.max(P.next, x.n); }
       pump();
     } catch(e){}
@@ -1778,7 +1785,7 @@ function makeVPlayer(v, pid, qs){
     v.disableRemotePlayback = true; P.ms = new M(); P.url = URL.createObjectURL(P.ms); v.src = P.url;
     P.ms.addEventListener('sourceopen', () => { try { P.sb = P.ms.addSourceBuffer(VMIME); P.sb.mode = 'sequence'; P.sb.addEventListener('updateend', pump); pump(); } catch(e){} }, {once:true});
   }
-  P.tick = () => { if (document.hidden) return; if (!P.native && Date.now() - P.listAt > 3500) list(); if (P.started && v.paused && v.isConnected) v.play().catch(() => {}); };
+  P.tick = () => { if (document.hidden) return; if (!P.native && Date.now() - P.listAt > VLIVE().poll) list(); if (P.started && v.paused && v.isConnected) v.play().catch(() => {}); };
   P.destroy = () => { try { v.pause(); } catch(e){} v.removeAttribute('src'); try { v.load(); } catch(e){} if (P.url) URL.revokeObjectURL(P.url); v.remove(); };
   return P;
 }
@@ -1800,7 +1807,7 @@ function liveVideoTick(){
 function videoTick(o, pid){ return videoTickG(o.id + '|' + pid, pid, chunkQs(o), o.live.video.wait || 0); }
 function videoTickG(key, pid, qs, srvWait){
   if (VP.key !== key){ vpReset(); Object.assign(VP, {key, pid, qs}); vpStart(); }
-  if (!VP.native && !document.hidden && Date.now() - VP.listAt > 3500) vpList();
+  if (!VP.native && !document.hidden && Date.now() - VP.listAt > VLIVE().poll) vpList();
   const buf = $('cam-buf'), wait = VP.native ? srvWait : (VP.started ? 0 : (VP.wait ?? srvWait ?? 0));
   if (!VP.started && !VP.native || wait > 0){
     buf.hidden = false;

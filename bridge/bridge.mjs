@@ -244,7 +244,11 @@ function videoInput(url) {
 }
 function videoStreamer(p) {
   if (!hasFfmpeg()) { log(p.id, 'видео: нужен ffmpeg — выполните в PowerShell: winget install Gyan.FFmpeg, затем перезапустите мост'); return; }
-  let ff = null, sess = 0, dir = '', idle = 0, lastSeg = 0, initSent = false, done = new Set(), queue = [], busy = false, stopping = false;
+  // The camera stays connected all the time ("warm"): ffmpeg keeps encoding, and pieces go to the server only while
+  // someone needs them (a print, an operator watching). So the video starts in seconds instead of half a minute.
+  // "videoWarm": false in config.json turns this off (ffmpeg then runs only while needed).
+  const warm = p.videoWarm !== false;
+  let ff = null, sess = 0, dir = '', idle = 0, lastSeg = 0, initSent = false, lastN = -1, upl = false, fresh = true, fails = 0, nextTry = 0, queue = [], busy = false, stopping = false;
   const pump = async () => {
     if (busy || !queue.length) return;
     busy = true;
@@ -258,28 +262,36 @@ function videoStreamer(p) {
   };
   const scan = () => {
     if (!dir) return;
-    const init = path.join(dir, 'init.mp4');
-    if (!initSent && fs.existsSync(init)) { initSent = true; queue.unshift({ kind: 'vinit', sess, file: init }); }
+    const want = isPrinting(p);
+    if (want !== upl) { upl = want; if (want) { initSent = false; fresh = true; } }
     let pl; try { pl = fs.readFileSync(path.join(dir, 'live.m3u8'), 'utf8'); } catch { return; }
-    if (!initSent) return;
-    const lines = pl.split(/\r?\n/);
+    const segs = [], lines = pl.split(/\r?\n/);
     for (let i = 0; i < lines.length; i++) {
-      const m = lines[i].match(/^#EXTINF:([\d.]+)/);
-      if (!m || !lines[i + 1] || done.has(lines[i + 1])) continue;
-      done.add(lines[i + 1]); lastSeg = Date.now(); queue.push({ kind: 'vseg', sess, dur: (+m[1]).toFixed(3), file: path.join(dir, lines[i + 1].trim()) });
+      const m = lines[i].match(/^#EXTINF:([\d.]+)/), name = (lines[i + 1] || '').trim();
+      const n = parseInt(name.replace(/\D/g, ''), 10);
+      if (m && name && n > lastN) segs.push({ name, n, dur: +m[1] });
     }
+    if (!segs.length) return;
+    const init = path.join(dir, 'init.mp4');
+    if (upl && !initSent && !fs.existsSync(init)) return;
+    lastSeg = Date.now(); fails = 0; lastN = segs[segs.length - 1].n;
+    const drop = (x) => { try { fs.rmSync(path.join(dir, x.name), { force: true }); } catch {} };
+    if (!upl) { segs.forEach(drop); return; } // nobody needs it: keep the camera warm, throw the footage away
+    if (!initSent) { initSent = true; queue.unshift({ kind: 'vinit', sess, file: init }); }
+    if (fresh) { fresh = false; segs.splice(0, segs.length - 1).forEach(drop); } // start from the newest piece
+    for (const x of segs) queue.push({ kind: 'vseg', sess, dur: x.dur.toFixed(3), file: path.join(dir, x.name) });
     pump();
   };
   const start = () => {
-    sess = Date.now(); lastSeg = sess; initSent = false; done = new Set(); stopping = false;
+    sess = Date.now(); lastSeg = sess; initSent = false; lastN = -1; fresh = true; stopping = false;
     dir = path.join(os.tmpdir(), `start3d-video-${p.id}-${sess}`); fs.mkdirSync(dir, { recursive: true });
-    const args = ['-loglevel', 'error', ...videoInput(p.video), '-an',
+    const args = ['-loglevel', 'error', '-fflags', 'nobuffer', ...videoInput(p.video), '-an',
       // rotate if needed, then fit the long side into videoWidth (portrait keeps the same pixel budget)
       '-vf', [rotFilter(p), `scale='if(gte(iw,ih),min(${p.videoWidth || 1280},iw),-2)':'if(gte(iw,ih),-2,min(${p.videoWidth || 1280},ih))'`, `fps=${p.videoFps || 15}`].filter(Boolean).join(','),
-      '-c:v', 'libx264', '-preset', 'veryfast', '-profile:v', 'main', '-level', '3.1', '-pix_fmt', 'yuv420p',
+      '-c:v', 'libx264', '-preset', 'veryfast', '-tune', 'zerolatency', '-profile:v', 'main', '-level', '3.1', '-pix_fmt', 'yuv420p',
       '-b:v', `${p.videoKbps || 1000}k`, '-maxrate', `${Math.round((p.videoKbps || 1000) * 1.4)}k`, '-bufsize', `${Math.round((p.videoKbps || 1000) * 2.8)}k`,
-      '-g', String((p.videoFps || 15) * 2), '-keyint_min', String((p.videoFps || 15) * 2), '-sc_threshold', '0',
-      '-f', 'hls', '-hls_time', '4', '-hls_list_size', '12', '-hls_segment_type', 'fmp4', '-hls_fmp4_init_filename', 'init.mp4',
+      '-g', String(p.videoFps || 15), '-keyint_min', String(p.videoFps || 15), '-sc_threshold', '0', // a key frame every second
+      '-f', 'hls', '-hls_time', '1', '-hls_list_size', '20', '-hls_segment_type', 'fmp4', '-hls_fmp4_init_filename', 'init.mp4', // 1-second pieces: close to real time
       '-hls_segment_filename', path.join(dir, 's%06d.m4s'), path.join(dir, 'live.m3u8')];
     const me = spawn('ffmpeg', args, { cwd: dir }); ff = me; const myDir = dir;
     let errText = '';
@@ -287,12 +299,14 @@ function videoStreamer(p) {
     me.on('close', (code) => {
       if (ff !== me) return; // already replaced by the watchdog
       ff = null;
-      if (!stopping) log(p.id, `видео: ffmpeg остановился (${code}) ${errText.trim().split('\n').pop() || ''} — перезапуск`);
+      // camera off / unreachable: retry quickly while the video is needed, otherwise back off (up to a minute) and log less
+      fails++; nextTry = Date.now() + (isPrinting(p) ? 2000 : Math.min(60000, 2000 * 2 ** Math.min(fails, 5)));
+      if (!stopping && (fails <= 2 || isPrinting(p))) log(p.id, `видео: ffmpeg остановился (${code}) ${errText.trim().split('\n').pop() || ''} — перезапуск`);
       setTimeout(() => { try { fs.rmSync(myDir, { recursive: true, force: true }); } catch {} }, 60000);
     });
-    log(p.id, 'видео: запись началась');
+    if (fails <= 2) log(p.id, warm ? 'видео: камера подключена' : 'видео: запись началась');
   };
-  setInterval(scan, 1000);
+  setInterval(scan, 300);
   let rotAt = rotOf(p);
   setInterval(() => {
     const want = isPrinting(p);
@@ -300,7 +314,7 @@ function videoStreamer(p) {
     if (!ff) rotAt = rotOf(p);
     // ffmpeg can hang without exiting when the camera stream drops (after a print error, Wi‑Fi blip): restart it
     if (ff && Date.now() - lastSeg > 25000) { const f = ff, d0 = dir; ff = null; log(p.id, 'видео: камера не присылает картинку 25 с — перезапускаю запись'); try { f.kill('SIGKILL'); } catch {} setTimeout(() => { try { fs.rmSync(d0, { recursive: true, force: true }); } catch {} }, 60000); }
-    if (want) { idle = 0; if (!ff) start(); }
+    if (want || warm) { idle = 0; if (!ff && Date.now() >= nextTry) start(); }
     else if (ff && ++idle > 30) { stopping = true; ff.kill('SIGINT'); log(p.id, 'видео: печати нет, запись остановлена'); }
   }, 2000);
 }
@@ -770,7 +784,7 @@ function tlCleanup() {
 /* ---------- start ---------- */
 console.log(`Start3D мост → ${SERVER}`);
 watchPrinterIps();
-pollBusy(); setInterval(pollBusy, 10000); // each request counts against the Cloudflare daily limit
+pollBusy(); setInterval(pollBusy, 3000); // often, so an operator opening the camera gets video within seconds
 for (const p of cfg.printers || []) {
   if (!p.id || (!p.ip && !p.video)) continue;
   log(p.id, [p.ip && `${p.type || 'bambu'} ${p.ip}`, p.video && 'видеокамера'].filter(Boolean).join(' + '));
