@@ -815,14 +815,19 @@ async function camFrame(env, url, pid) {
   if (!r) return new Response('no frame', { status: 404 });
   return new Response(r.frame, { headers: { 'content-type': 'image/jpeg', 'cache-control': 'no-store', 'x-frame-at': String(r.at) } });
 }
-async function liveList(env) { return json(await memo('live', 4000, async () => (await liveList0(env)).json())); }
-async function liveList0(env) {
-  const rs = await env.DB.prepare("SELECT p.id AS pid, p.status, p.frame_at, o.id, o.client, o.data FROM printers p JOIN orders o ON o.id = p.order_id WHERE o.status='printing'").all();
-  const list = rs.results.filter((r) => JSON.parse(r.data || '{}').pub).map((r) => {
+// Operators (x-op) also see private prints, with the order code so the panel can open the full order page.
+async function liveList(env, req, url) {
+  const op = req && req.headers.get('x-op') ? await memo('opok:' + req.headers.get('x-op'), 60000, async () => !!(await opAuth(env, req, url))) : false;
+  return json(await memo(op ? 'live-op' : 'live', 4000, async () => (await liveList0(env, op)).json()));
+}
+async function liveList0(env, op) {
+  const rs = await env.DB.prepare("SELECT p.id AS pid, p.status, p.frame_at, o.id, o.code, o.client, o.data FROM printers p JOIN orders o ON o.id = p.order_id WHERE o.status='printing'").all();
+  const list = rs.results.filter((r) => op || JSON.parse(r.data || '{}').pub).map((r) => {
     const d = JSON.parse(r.data || '{}'), st = JSON.parse(r.status || '{}');
     return { id: r.id, name: d.name, client: r.client, mat: d.mat, color: d.color ?? 0, printer: r.pid, printerName: printerName(r.pid), percent: st.percent || 0, layer: st.layer || 0, layers: st.layers || 0, remaining: st.remaining || 0, cam: !!r.frame_at && now() - r.frame_at < CAM_FRESH_MS };
   });
   for (const x of list) x.video = (await videoState(env, x.printer)).on;
+  if (op) for (const x of list) { const r = rs.results.find((y) => y.id === x.id); x.code = r.code; x.priv = !JSON.parse(r.data || '{}').pub; }
   return json(list);
 }
 async function orderPhoto(env, id, code, n) {
@@ -2094,7 +2099,7 @@ export default {
       if (fp) return freePhoto(env, fp[1], +fp[2]);
       if (p === '/api/free') { if (req.method === 'POST') return freeApply(env, req, origin); return freeInfo(env); }
       if (seenOrigin !== origin){ seenOrigin = origin; ctx.waitUntil(kvSet(env, 'origin', origin)); }
-      if (p === '/api/live') return liveList(env);
+      if (p === '/api/live') return liveList(env, req, url);
       if (p === '/api/tl/week') return tlWeek(env);
       if (p === '/api/eta') return etaInfo(env);
       let tlm = p.match(/^\/api\/tl\/(\d+)\/(video|poster)$/);

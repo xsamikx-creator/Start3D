@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com 'sha256-9a9Iek3CBswFk6w8Le8wrVJPU8x7ahOIy+7Max4S2P0=' 'sha256-U33ZqmxYCiskOSEhss9RBUeczgMWmliX5qYyP8QV59g='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com 'sha256-9a9Iek3CBswFk6w8Le8wrVJPU8x7ahOIy+7Max4S2P0=' 'sha256-iwOXHxmMhJ3yTiLI3/EcDsIMKlz5SIOHSp9Pnl4Yzp0='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
 <script>/* old copies of the site (GitHub Pages, workers.dev) open the real one */ if (/github\.io$|workers\.dev$/i.test(location.hostname)) location.replace("https://start3d.az/" + location.hash);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -55,7 +55,8 @@ button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible,su
 .btn-sm{padding:6px 10px;font-size:13px;border-radius:8px}
 button:disabled{opacity:.45;cursor:not-allowed}
 
-header{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+header{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);border-bottom:1px solid var(--line);margin-inline:calc(-1 * max(16px,env(safe-area-inset-left,0px)));padding-inline:max(16px,env(safe-area-inset-left,0px))}
+body{min-height:100vh}
 .bar{max-width:1100px;margin:0 auto;display:flex;align-items:center;gap:10px 14px;padding-block:10px;flex-wrap:wrap}
 .logo{display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--ink)}
 .mark{display:grid;gap:2px;width:22px}
@@ -415,7 +416,9 @@ video.camimg{object-fit:contain;background:#0A0C0F} /* show the whole frame, als
 [data-skin="c"] h1,[data-skin="c"] h2{color:#FFFFFF}
 [data-skin="c"] p,[data-skin="c"] .note{color:var(--muted)}
 [data-skin="c"] .hero p,[data-skin="c"] .page-head p{color:var(--ink-2)}
-[data-skin="c"] header{background:rgba(16,22,43,.78);border-bottom-color:rgba(52,59,92,.7);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+[data-skin="c"] header{background:transparent;border-bottom-color:transparent;transition:background .2s,border-color .2s}
+[data-skin="c"].scrolled header,[data-skin="c"] header.open{background:rgba(16,22,43,.82);border-bottom-color:rgba(52,59,92,.7);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+html[data-skin="c"]{background:#0E1326}
 [data-skin="c"] nav a{color:var(--ink-2);border-radius:12px}
 [data-skin="c"] nav a:hover{color:#fff;background:rgba(29,36,66,.6)}
 [data-skin="c"] nav a[aria-current="page"]{color:#fff;background:#272E52;box-shadow:inset 0 0 0 1px #716BFF}
@@ -1631,7 +1634,7 @@ let S;
 try { S = JSON.parse(localStorage.getItem(KEY)) || seed(); } catch(e){ S = seed(); }
 Object.assign(S.settings, {min: 15, cour: 3});
 if (S.stock && !S.stock.ASA) S.stock.ASA = [1000,1000,1000,0,0,0,0]; // saved state from before ASA existed // current prices: minimum order 15 AZN, courier 3 AZN
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){} };
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(Object.assign({}, S, {orders: S.orders.filter(o => !o.opView)}))); } catch(e){} };
 const P = id => PRINTER_DEF.find(p => p.id === id);
 const PS = id => S.printers.find(p => p.id === id);
 const O = id => S.orders.find(o => o.id === id);
@@ -1792,9 +1795,9 @@ function makeVPlayer(v, pid, qs){
 const LIVE_PLAYERS = new Map(); // "container|printer" → player
 function attachLiveVideos(){
   document.querySelectorAll('[data-vslot]').forEach(slot => {
-    const key = slot.closest('[id]').id + '|' + slot.dataset.vslot;
+    const key = slot.closest('[id]').id + '|' + slot.dataset.vslot + '|' + (slot.dataset.vq || '');
     let p = LIVE_PLAYERS.get(key);
-    if (!p){ const v = document.createElement('video'); v.className = 'camimg'; v.muted = true; v.playsInline = true; v.autoplay = true; v.hidden = true; v.setAttribute('playsinline', ''); p = makeVPlayer(v, slot.dataset.vslot, ''); LIVE_PLAYERS.set(key, p); }
+    if (!p){ const v = document.createElement('video'); v.className = 'camimg'; v.muted = true; v.playsInline = true; v.autoplay = true; v.hidden = true; v.setAttribute('playsinline', ''); p = makeVPlayer(v, slot.dataset.vslot, slot.dataset.vq || ''); LIVE_PLAYERS.set(key, p); }
     if (p.v.parentElement !== slot) slot.appendChild(p.v);
   });
 }
@@ -1890,10 +1893,10 @@ setInterval(() => {
   if (!SERVER || document.hidden) return;
   const r = route();
   if (r === 'track'){ const o = O(trackId); if (o && o.live && o.live.cam && !$('cam-img').hidden && !PLAYER.playing) refreshImg($('cam-img'), camUrl(o.live.printer || o.printer_srv, o)); }
-  if (r === 'live' || r === 'home' || r === 'free') document.querySelectorAll('img[data-cam]').forEach(img => { const v = img.parentElement.querySelector('video'); if (!v || v.hidden) refreshImg(img, camUrl(img.dataset.cam)); });
+  if (r === 'live' || r === 'home' || r === 'free') document.querySelectorAll('img[data-cam]').forEach(img => { const v = img.parentElement.querySelector('video'); if (!v || v.hidden) refreshImg(img, camUrl(img.dataset.cam, img.dataset.oc ? {id: img.dataset.oc.split('|')[0], code: img.dataset.oc.split('|')[1]} : null)); });
 }, 6000);
 let LIVE = [];
-async function loadLive(){ if (!SERVER || document.hidden || !['live','home','new','free'].includes(route())) return; loadTlWeek(); loadEta(); try { LIVE = await api('/api/live'); if (['live','home'].includes(route())) renderLive(); } catch(e){} }
+async function loadLive(){ if (!SERVER || document.hidden || !['live','home','new','free'].includes(route())) return; loadTlWeek(); loadEta(); try { const lr = await fetch('/api/live', {cache:'no-store', headers: OPTOK ? {'x-op': OPTOK} : {}}); if (!lr.ok) throw 0; LIVE = await lr.json(); if (['live','home'].includes(route())) renderLive(); } catch(e){} }
 setInterval(loadLive, 15000); // every request counts against the Cloudflare limit
 document.addEventListener('visibilitychange', () => { if (!document.hidden) loadLive(); });
 // Inside Telegram: bring in every order this Telegram account has, even ones made in another browser.
@@ -2012,7 +2015,8 @@ async function adoptOrder(id, code){
   if (!SERVER || O(id)) return;
   try {
     const r = await api(`/api/orders/${id}?code=${code}`);
-    S.orders.unshift({id, code, server:true, mine:true, name:r.name || id, client:r.client, mat:r.mat || 'PLA', color:r.color || 0, qty:r.qty || 1,
+    const opv = !!OPTOK && route() === 'track'; // an operator looking at a client's print
+    S.orders.unshift({id, code, server:true, mine:!opv, opView:opv, name:r.name || id, client:r.client, mat:r.mat || 'PLA', color:r.color || 0, qty:r.qty || 1,
       grams:r.grams || 0, hours:r.hours || 3, layers:r.layers || 200, status:r.status, price:r.price, lo:r.lo, hi:r.hi, tgLinked:r.tgLinked, pub:r.pub,
       ch:r.ch, progress:['post','ready','done'].includes(r.status) ? 1 : 0, created:r.created || Date.now(), notifs:[], react:{fire:0,clap:0,wow:0}});
     save(); full(); badges();
@@ -2664,11 +2668,13 @@ const liveCard = (o, finished) => `<div class="lcard"><div class="screen"><a hre
   ${finished?`<button type="button" class="btn-sm play" data-play="${o.id}">▶ ${t('timelapse')}</button>`:''}</div>
   <div class="body"><div class="meta"><a href="#track-${o.id}"><b>${esc(o.name)}</b></a><span class="mono">${o.status==='printing'?'<span data-pct="'+o.id+'"></span>':o.status==='queue'?t('waiting_start'):''}</span></div>
   <div class="meta"><span class="note" data-rl="${o.id}">${reactLine(o)}</span>${o.video?`<span class="badge-ch">Mr Gadget Lab</span>`:''}</div></div></div>`;
-const srvCard = (x) => `<div class="lcard"><div class="screen">${x.cam ? `<img data-cam="${x.printer}" class="camimg" src="${camUrl(x.printer)}" alt="${esc(x.name)}">` : `<canvas data-live-srv="${x.id}" aria-hidden="true"></canvas>`}${x.video ? `<div data-vslot="${x.printer}"></div>` : ''}
+// For operators the list also has private prints (with the order code): the card opens the full order page.
+const srvCard = (x) => { const oc = x.code ? {id:x.id, code:x.code} : null; return `<div class="lcard"><div class="screen">${x.cam ? `<img data-cam="${x.printer}"${oc ? ` data-oc="${oc.id}|${oc.code}"` : ''} class="camimg" src="${camUrl(x.printer, oc)}" alt="${esc(x.name)}">` : `<canvas data-live-srv="${x.id}" aria-hidden="true"></canvas>`}${x.video ? `<div data-vslot="${x.printer}"${oc ? ` data-vq="order=${oc.id}&code=${oc.code}&"` : ''}></div>` : ''}
   <span class="ov"><span class="live">LIVE</span><span>${esc(x.printerName)}</span></span>
   <div class="banner"><b>start3d</b><span>${esc(x.client)}</span></div></div>
   <div class="body"><div class="meta"><b>${esc(x.name || x.id)}</b><span class="mono" data-lp="${x.id}">${x.percent}%</span></div>
-  <div class="meta"><span class="note" data-ll="${x.id}">${t('o_layer')} ${x.layer}/${x.layers}</span><span class="note mono" data-lr="${x.id}">${fmtH((x.remaining || 0) / 60)}</span></div></div></div>`;
+  <div class="meta"><span class="note" data-ll="${x.id}">${t('o_layer')} ${x.layer}/${x.layers}</span><span class="note mono" data-lr="${x.id}">${fmtH((x.remaining || 0) / 60)}</span></div>
+  ${oc ? `<div class="meta"><span class="note">${x.priv ? '🔒 видна только вам' : '🌐 открыта для всех'} · ${x.id}</span><a class="btn-sm btn" href="#track-${oc.id}-${oc.code}">Открыть печать</a></div>` : ''}</div></div>`; };
 let liveShape = '';
 /* estimated ready time: queue of the workshop + this print; printers run day and night, hand-over 10:00–21:00 */
 let ETA = {backlog: 0, printers: 4}, etaAt = 0;
@@ -2804,7 +2810,7 @@ function renderTrack(){
     ph.innerHTML = `<div class="cardbox"><span class="label">${t('photos_h')}</span><div class="photos">${pics}</div>
       ${o.accept === 'ok' ? `<span class="ok">${t('accepted')}</span>` : o.accept === 'issue' ? `<span class="note">${t('issue_sent')}: “${esc(o.issueText)}”</span>` : o.accept === 'reprint' ? `<span class="note">${t('reprint_q')}</span>` : ''}
       ${o.answer ? `<p class="msg" style="margin:0"><b>${t('op_answer')}:</b> ${esc(o.answer)}</p>` : ''}
-      ${o.accept ? '' : o.status === 'ready' ? `<div class="row"><button type="button" class="btn-primary btn-sm" id="acc-ok">${t('accept')}</button><button type="button" class="btn-sm" id="acc-q">${t('question')}</button></div>
+      ${o.accept || (OPTOK && (o.opView || !o.mine)) ? '' : o.status === 'ready' ? `<div class="row"><button type="button" class="btn-primary btn-sm" id="acc-ok">${t('accept')}</button><button type="button" class="btn-sm" id="acc-q">${t('question')}</button></div>
         <div class="field" id="acc-box" hidden><textarea id="acc-text" placeholder="${t('q_ph')}"></textarea><button type="button" class="btn-sm" id="acc-send">${t('send')}</button></div>` : ''}</div>`;
     requestAnimationFrame(() => ph.querySelectorAll('[data-photo]').forEach(cv => drawPhoto(cv, o, +cv.dataset.photo)));
     if ($('acc-ok')){
@@ -2816,7 +2822,7 @@ function renderTrack(){
   } else ph.innerHTML = '';
   // payment
   const pay = $('t-pay');
-  if (owner && (o.status === 'pay' || o.status === 'paycheck')){
+  if (owner && !(OPTOK && (o.opView || !o.mine)) && (o.status === 'pay' || o.status === 'paycheck')){
     pay.innerHTML = `<div class="cardbox"><p class="label">${t('card_t')}</p>
       <div class="cardnum" style="white-space:pre-line">${o.server ? esc(o.card || t('card_wait')) : '4169 •••• •••• 0000'} ${o.server && !o.card ? '' : `<button type="button" class="btn-sm" id="copy-card">${t('copy')}</button>`}</div>
       <dl class="specs">${o.server ? '' : `<dt>${t('card_holder')}</dt><dd>START3D (${t('sample_word')})</dd>`}<dt>${t('card_amount')}</dt><dd>${azn(Math.round((o.price||0)*dep))}</dd><dt>${t('col_order')}</dt><dd>${o.id}</dd></dl>
@@ -2834,10 +2840,13 @@ function renderTrack(){
   } else pay.innerHTML = '';
   // notifications feed
   const tg = o.ch === 'tg';
-  const tgTop = owner && tg && !o.tgLinked && o.server;
-  $('t-tgtop').hidden = !tgTop;
-  if (tgTop) $('t-tgtop').innerHTML = `<div><b>📲 ${t('tg_h')}</b><p>${t('tg_p')}</p></div><a class="btn" href="https://t.me/${BOT()}?start=${o.id}${o.code ? '_' + o.code : ''}" target="_blank" rel="noopener">${t('tg_open')}</a>`;
-  const tgCard = owner && tg && !o.tgLinked && !o.server ? `<div class="cardbox" style="border-color:var(--info)"><span class="label">${t('tg_h')}</span><p>${t('tg_p')}</p>
+  const opv = !!OPTOK && (o.opView || !o.mine), tgTop = owner && tg && !o.tgLinked && o.server && !opv;
+  $('t-tgtop').hidden = !tgTop && !opv;
+  if (opv){ // the operator sees the client's page, but the Telegram link is only for the client
+    $('t-tgtop').innerHTML = `<div><b>👀 Вы смотрите как оператор</b><p>${o.tgLinked ? 'Клиент уже подключил Telegram к этому заказу.' : 'Чтобы клиент получал статусы в Telegram, отправьте ему эту ссылку — он нажмёт и подключит заказ к себе.'}</p></div><div class="row"><button type="button" class="btn" id="op-copy">🔗 Ссылка для клиента</button><a class="btn" href="#ops">← Панель</a></div>`;
+    $('op-copy').onclick = () => copyText(`${location.origin}/#track-${o.id}-${o.code}`);
+  } else if (tgTop) $('t-tgtop').innerHTML = `<div><b>📲 ${t('tg_h')}</b><p>${t('tg_p')}</p></div><a class="btn" href="https://t.me/${BOT()}?start=${o.id}${o.code ? '_' + o.code : ''}" target="_blank" rel="noopener">${t('tg_open')}</a>`;
+  const tgCard = owner && tg && !o.tgLinked && !o.server && !opv ? `<div class="cardbox" style="border-color:var(--info)"><span class="label">${t('tg_h')}</span><p>${t('tg_p')}</p>
     <div class="row"><a class="btn btn-sm btn-primary" href="https://t.me/${BOT()}?start=${o.id}${o.code ? '_' + o.code : ''}" target="_blank" rel="noopener">${t('tg_open')}</a>${o.server ? '' : `<button type="button" class="btn-sm" id="tg-demo">${t('tg_demo')}</button>`}</div>
     ${o.server && o.code ? `<p class="note">${t('tg_code')}</p><div class="row"><span class="cardnum" style="font-size:16px">${o.id} ${o.code}</span><button type="button" class="btn-sm" id="tg-code">${t('copy')}</button></div>` : ''}</div>` : '';
   const shown = tg && !o.tgLinked ? [] : (o.notifs || []);
@@ -3071,7 +3080,7 @@ $('free-form').addEventListener('submit', async e => {
 
 /* ---------- operator panel ---------- */
 let OPTOK = ''; try { OPTOK = localStorage.getItem('s3d-op') || ''; } catch(e){}
-let OPS = null, opsTab = 'orders', opsAll = false, opsLoadedAt = 0, opsDrawArm = false, opsFilter = 'active', opsEdit = null;
+let OPS = null, opsTab = (() => { try { return sessionStorage.getItem('s3d-opstab') || 'orders'; } catch(e){ return 'orders'; } })(), opsAll = false, opsLoadedAt = 0, opsDrawArm = false, opsFilter = 'active', opsEdit = null;
 // order filters in the operator panel
 const OPS_FILTERS = [['active', 'Активные', o => !['done','rejected'].includes(o.status)], ['review', 'На проверке', o => o.status === 'review'],
   ['pay', 'Оплата', o => ['pay','paycheck'].includes(o.status)], ['queue', 'В очереди', o => o.status === 'queue'],
@@ -3346,7 +3355,8 @@ function renderOps(){
           if (o && o.ext) return `Занят: печать вне сайта «${esc(o.name || '')}» · <a href="#track-${o.id}-${o.code}">открыть</a> · <button type="button" class="linkbtn" data-copylink="${location.origin}/#track-${o.id}-${o.code}">🔗 ссылка</button>`;
           return p.order ? (o ? `Заказ: <a href="#track-${o.id}-${o.code}"><b>${p.order}</b></a>` : `Заказ: <b>${p.order}</b>`) : 'Свободен'; })()} · камера: ${p.video ? 'видео' : p.frame ? 'фото' : 'нет'}</div>
         <div class="note">🖨 Печатей: сегодня ${c.d} · за месяц ${c.m} · всего ${c.a}${c.fail ? ` · прервано ${c.fail}` : ''}</div>
-        <div class="acts"><button type="button" class="btn-sm" data-cam="${p.id}">📹 Камера</button></div></div>`; }).join('')}</div>`;
+        <div class="acts">${(() => { const o = p.order && OPS.orders.find(x => x.id === p.order);
+          return o && o.code ? `<a class="btn-sm btn btn-primary" href="#track-${o.id}-${o.code}">📹 Печать: статус и камера</a><button type="button" class="btn-sm" data-cam="${p.id}">Только камера</button>` : `<button type="button" class="btn-sm" data-cam="${p.id}">📹 Камера</button>`; })()}</div></div>`; }).join('')}</div>`;
   } else {
     const today = OPS.free.filter(a => a.day === OPS.freeDay), older = OPS.free.filter(a => a.day !== OPS.freeDay);
     const card = a => `<div class="panel opc ${['no','lost'].includes(a.status) ? 'dim' : ''}"><div class="opc-h"><b>№${a.id}</b><span class="pill ${({new:'warn', ok:'good', no:'bad', won:'acc', lost:'mut'})[a.status]}">${({new:'ждёт проверки', ok:'допущена', no:'отклонена', won:'🎉 победитель', lost:'не выиграла'})[a.status]}</span><span class="note">${a.day}</span></div>
@@ -3365,7 +3375,7 @@ function renderOps(){
   loadShots();
   document.querySelectorAll('#ops-body [data-price],#ops-body [data-reason],#ops-body [data-pid]').forEach(el => { const k = (el.dataset.price ? 'p' : el.dataset.reason ? 'r' : 's') + (el.dataset.price || el.dataset.reason || el.dataset.pid); if (keep[k] !== undefined) el.value = keep[k]; });
 }
-$('ops-tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (!b) return; opsTab = b.dataset.tab; opsDrawArm = false; renderOps(); });
+$('ops-tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (!b) return; opsTab = b.dataset.tab; try { sessionStorage.setItem('s3d-opstab', opsTab); } catch(e){} opsDrawArm = false; renderOps(); });
 $('ops-body').addEventListener('change', e => { if (e.target.id === 'ops-all'){ opsAll = e.target.checked; e.target.blur(); renderOps(); } });
 // filters, client view, public toggle and editing of an order
 $('ops-body').addEventListener('click', async e => {
@@ -3778,6 +3788,7 @@ function frame(now){
 }
 
 window.addEventListener('hashchange', show);
+{ const sc = () => document.documentElement.classList.toggle('scrolled', scrollY > 4); addEventListener('scroll', sc, {passive:true}); sc(); }
 if (TG){
   const hex = c => { const m = String(c).match(/\d+/g); return m && m.length >= 3 ? '#' + m.slice(0,3).map(x => (+x).toString(16).padStart(2,'0')).join('') : '#0E1430'; };
   const v = getComputedStyle(document.body).getPropertyValue('--bg').trim(), bg = /^#[0-9a-f]{6}$/i.test(v) ? v : hex(getComputedStyle(document.body).backgroundColor);
