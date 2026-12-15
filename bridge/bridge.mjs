@@ -256,7 +256,10 @@ function videoStreamer(p) {
   const pump = async () => {
     if (busy || !queue.length) return;
     busy = true;
+    // fell behind (slow internet): skip old pieces so viewers stay close to real time
+    while (queue.filter((x) => x.kind === 'vseg').length > 6) { const i = queue.findIndex((x) => x.kind === 'vseg'); fs.rmSync(queue[i].file, { force: true }); queue.splice(i, 1); }
     const it = queue[0];
+    if (!fs.existsSync(it.file)) { queue.shift(); busy = false; return pump(); } // the piece is gone (ffmpeg restarted): skip it
     try {
       const data = fs.readFileSync(it.file);
       await post(`/api/bridge/${it.kind}/${p.id}?sess=${it.sess}${it.dur ? '&dur=' + it.dur : ''}`, data, 'application/octet-stream');
