@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com 'sha256-9a9Iek3CBswFk6w8Le8wrVJPU8x7ahOIy+7Max4S2P0=' 'sha256-D5TJrnsiL0Nx2fosp9ucRSHl5dBLcrFSjbSUZzp8mAY='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com 'sha256-9a9Iek3CBswFk6w8Le8wrVJPU8x7ahOIy+7Max4S2P0=' 'sha256-Hl/gZJn4SWCJAXGKPdOJeDGl+DpNTxoJx7/74mjP/KM='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
 <script>/* old copies of the site (GitHub Pages, workers.dev) open the real one */ if (/github\.io$|workers\.dev$/i.test(location.hostname)) location.replace("https://start3d.az/" + location.hash);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -171,6 +171,11 @@ dl.specs dt{color:var(--muted)} dl.specs dd{margin:0;font-family:var(--f-mono);t
 .err{font-size:13px;color:var(--bad)}
 .ok{font-size:13px;color:var(--good)}
 .formula{font-family:var(--f-mono);font-size:12px;color:var(--muted);border-top:1px solid var(--line);padding-top:12px;overflow-x:auto;white-space:nowrap}
+.site-chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.site-chips a{display:inline-flex;align-items:center;gap:7px;padding:6px 12px 6px 6px;border:1px solid var(--line);border-radius:999px;color:var(--ink);text-decoration:none;font-size:13.5px;font-weight:600;min-height:36px}
+.site-chips a::after{content:'↗';opacity:.55;font-size:12px}
+.site-chips a:hover{border-color:var(--accent,#FF8A2A)}
+.site-chips i{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--c);color:#fff;font-style:normal;font-size:12.5px;font-weight:800}
 .disc{display:grid;gap:4px;font-size:13.5px}
 .disc div{display:flex;justify-content:space-between;gap:8px}
 .disc .mono{color:var(--good)}
@@ -808,7 +813,15 @@ html .lang-pr .langs button[aria-pressed="true"]{background:rgba(255,255,255,.08
       </div>
       <div id="link-block" class="form" hidden>
         <div class="field"><label for="f-link" data-i="f_link"></label><input type="url" id="f-link" inputmode="url" placeholder="https://makerworld.com/…" autocomplete="off">
-          <span class="note" id="link-note" data-i="link_note"></span></div>
+          <span class="note" id="link-note" data-i="link_note"></span>
+          <p class="note" data-i="link_sites"></p>
+          <div class="site-chips">
+            <a href="https://makerworld.com/" target="_blank" rel="noopener"><i style="--c:#00AE42">M</i>MakerWorld</a>
+            <a href="https://www.printables.com/" target="_blank" rel="noopener"><i style="--c:#FA6831">P</i>Printables</a>
+            <a href="https://www.thingiverse.com/" target="_blank" rel="noopener"><i style="--c:#248BFB">T</i>Thingiverse</a>
+            <a href="https://thangs.com/" target="_blank" rel="noopener"><i style="--c:#7C5CFF">T</i>Thangs</a>
+            <a href="https://cults3d.com/" target="_blank" rel="noopener"><i style="--c:#E8336D">C</i>Cults3D</a>
+          </div></div>
       </div>
       <div id="photo-block" class="form" hidden>
         <label class="drop" for="photos">
@@ -1213,6 +1226,7 @@ feat_quality:['Etibarlı keyfiyyət','Надёжное качество','Над
 new_p:['Modeli yükləyin və ya fotosunu göndərin — qiymət sağda dərhal yenilənir.','Загрузите модель или пришлите фото детали — цена справа обновляется сразу.','Завантажте модель або надішліть фото деталі — ціна праворуч оновлюється одразу.','Upload a model or send photos of the part; the price on the right updates instantly.'],
 k_file:['Modelim var','У меня есть модель','У мене є модель','I have a model'],
 k_link:['Model linki','Ссылка на модель','Посилання на модель','Model link'],
+link_sites:['Modeli bu saytlarda tapın, linki kopyalayıb yuxarıya yapışdırın:','Найдите модель на одном из сайтов, скопируйте ссылку и вставьте выше:','Знайдіть модель на одному з сайтів, скопіюйте посилання і вставте вище:','Find a model on one of these sites, copy the link and paste it above:'],
 f_link:['Model linki','Ссылка на модель','Посилання на модель','Link to the model'],
 link_note:['MakerWorld, Printables, Thingiverse, Thangs, Cults3D və s. Operator modeli yükləyib 2 saat ərzində qiyməti deyəcək.','MakerWorld, Printables, Thingiverse, Thangs, Cults3D и другие. Оператор скачает модель и назовёт цену в течение 2 часов.','MakerWorld, Printables, Thingiverse, Thangs, Cults3D та інші. Оператор завантажить модель і назве ціну протягом 2 годин.','MakerWorld, Printables, Thingiverse, Thangs, Cults3D and others. An operator downloads the model and quotes within 2 hours.'],
 link_quote:['Operator modeli saytdan yükləyəcək, lisenziyasını yoxlayacaq və qiyməti 2 saat ərzində göndərəcək.','Оператор скачает модель с сайта, проверит лицензию и пришлёт цену в течение 2 часов.','Оператор завантажить модель із сайту, перевірить ліцензію і надішле ціну протягом 2 годин.','An operator downloads the model, checks its license and sends a price within 2 hours.'],
