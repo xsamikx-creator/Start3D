@@ -411,6 +411,9 @@ function crealityStatus(p) {
       if (prog !== undefined) state.mc_percent = Math.round(+prog);
       if (layer !== undefined) state.layer_num = +layer;
       if (total !== undefined) state.total_layer_num = +total;
+      // Ender 3 V3 sends TotalLayer 0: estimate the total from the current layer and the percent
+      if (!(state.total_layer_num > 0) && state.layer_num > 0 && state.mc_percent > 3) state.total_layer_num = Math.round(state.layer_num * 100 / state.mc_percent);
+      else if (+total === 0 && state.layer_num > 0 && state.mc_percent > 3) state.total_layer_num = Math.round(state.layer_num * 100 / state.mc_percent);
       if (left !== undefined) state.mc_remaining_time = Math.round(+left / 60);
       const fname = pick('printFileName', 'fileName', 'printFile');
       if (fname) state.subtask_name = String(fname).split('/').pop().replace(/\.gcode$/i, '');

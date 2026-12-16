@@ -709,8 +709,13 @@ async function bridgeBusy(env, req) {
   for (const pr of PRINTERS) { const src = await camSrc(env, pr.id); if (src !== pr.id && src !== '-') { const r = await kvGet(env, 'rotate:' + pr.id); if (r) rotate[src] = r; } }
   // Nov 27: the laptop got the current bridge by hand; forget older approvals so it isn't sent back to them
   if (!(await kvGet(env, 'bridge_upd_reset1'))) { await env.DB.prepare("DELETE FROM kv WHERE k IN ('bridge_update','bridge_upd_pending')").run(); await kvSet(env, 'bridge_upd_reset1', now()); }
-  const upd = JSON.parse((await kvGet(env, 'bridge_update')) || 'null');
-  const update = upd && upd.hb !== (req?.headers.get('x-bridge-sha') || '') ? upd : undefined;
+  // Dec 17: an old approval kept pulling the laptop back to an older bridge: forget it once
+  if (!(await kvGet(env, 'bridge_upd_reset2'))) { await env.DB.prepare("DELETE FROM kv WHERE k IN ('bridge_update','bridge_upd_pending')").run(); await kvSet(env, 'bridge_upd_reset2', now()); }
+  let upd = JSON.parse((await kvGet(env, 'bridge_update')) || 'null');
+  const mySha = req?.headers.get('x-bridge-sha') || '';
+  // an approval is one-shot: once the bridge runs that version it is forgotten, so a newer file put by hand is never downgraded
+  if (upd && upd.hb === mySha) { await env.DB.prepare("DELETE FROM kv WHERE k='bridge_update'").run(); upd = null; }
+  const update = upd && upd.hb !== mySha && now() - (upd.okAt || upd.at || 0) < 3600000 ? upd : undefined;
   return json({ busy: [...busy], rotate, orders, camfor, update, jobs: await jobsForBridge(env), restart: +((await kvGet(env, 'bridge_restart')) || 0) > +((await kvGet(env, 'bridge_start')) || 0) });
 }
 /* ---------- many viewers, little load ----------
@@ -1519,7 +1524,7 @@ async function onCallback(env, q, origin) {
     const pend = JSON.parse((await kvGet(env, 'bridge_upd_pending')) || 'null');
     await doneMarkup(env, q, id === '-' ? 'Отменено' : '✓ Обновление одобрено');
     if (id === '-' || !pend || !pend.sha.startsWith(id) || now() - pend.at > 30 * 60e3) return answer(id === '-' ? 'Отменено' : 'Предложение устарело — /bridge update ещё раз');
-    await kvSet(env, 'bridge_update', JSON.stringify({ sha: pend.sha, hb: pend.hb, hs: pend.hs }));
+    await kvSet(env, 'bridge_update', JSON.stringify({ sha: pend.sha, hb: pend.hb, hs: pend.hs, okAt: now() }));
     await kvSet(env, 'bridge_restart', now());
     return answer('Мост обновится в течение минуты');
   }
