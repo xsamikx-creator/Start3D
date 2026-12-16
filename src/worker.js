@@ -764,19 +764,43 @@ async function camVSeg(env, url, pid, n) {
   if (!buf) return new Response('gone', { status: 404 });
   return new Response(buf, { headers: { 'content-type': 'video/iso.segment', 'cache-control': 'private, max-age=600' } });
 }
-// HLS playlist for Safari / iPhone (native player); same delayed segments.
+// HLS playlist for Safari / iPhone (native player). The bridge sends 1-second pieces; Apple's player stutters on
+// such short segments, so here every 3 pieces form one 3-second segment (fMP4 fragments simply join end to end).
+const GRP = 3;
 async function camM3u8(env, url, pid) {
   const a = await camAccess(env, url, pid); if (a.deny) return a.deny;
-  // ~12 s of 1-second pieces: a window shorter than the playlist refresh made iPhones jump back to old pictures
-  const segs = (await visibleSegs(env, pid, 0, a.preview)).results.slice(-12);
+  const all = (await visibleSegs(env, pid, 0, a.preview)).results;
+  const lastN = all.length ? all[all.length - 1].n : 0, groups = [];
+  for (const x of all) {
+    const g = Math.floor(x.n / GRP);
+    if (g >= Math.floor(lastN / GRP) && lastN % GRP !== GRP - 1) continue; // the newest group is not complete yet
+    const cur = groups[groups.length - 1];
+    if (cur && cur.g === g) { if (x.sess === cur.sess) cur.dur += x.dur; continue; } // a new recording mid-group: the rest waits for the next group
+    groups.push({ g, sess: x.sess, disc: x.disc, dur: x.dur });
+  }
+  const segs = groups.slice(-6); // ~18 s window
   const sp = url.searchParams, q = sp.get('tok') ? `?tok=${encodeURIComponent(sp.get('tok'))}` : sp.get('order') ? `?order=${encodeURIComponent(sp.get('order'))}&code=${encodeURIComponent(sp.get('code') || '')}` : '';
-  const out = ['#EXTM3U', '#EXT-X-VERSION:7', `#EXT-X-TARGETDURATION:${Math.ceil(Math.max(1, ...segs.map((x) => x.dur)))}`, '#EXT-X-START:TIME-OFFSET=-3', `#EXT-X-MEDIA-SEQUENCE:${segs[0]?.n || 0}`, `#EXT-X-DISCONTINUITY-SEQUENCE:${segs[0]?.disc || 0}`];
+  const out = ['#EXTM3U', '#EXT-X-VERSION:7', `#EXT-X-TARGETDURATION:${Math.ceil(Math.max(GRP, ...segs.map((x) => x.dur)))}`, `#EXT-X-MEDIA-SEQUENCE:${segs[0]?.g || 0}`, `#EXT-X-DISCONTINUITY-SEQUENCE:${segs[0]?.disc || 0}`];
   let sess = null;
   for (const x of segs) {
     if (x.sess !== sess) { if (sess !== null) out.push('#EXT-X-DISCONTINUITY'); out.push(`#EXT-X-MAP:URI="/api/cam/${pid}/vinit/${x.sess}${q}"`); sess = x.sess; }
-    out.push(`#EXTINF:${x.dur.toFixed(3)},`, `/api/cam/${pid}/vseg/${x.n}${q}`);
+    out.push(`#EXTINF:${x.dur.toFixed(3)},`, `/api/cam/${pid}/vgrp/${x.g}${q}`);
   }
   return new Response(out.join('\n') + '\n', { headers: { 'content-type': 'application/vnd.apple.mpegurl', 'cache-control': 'no-store' } });
+}
+async function camVGrp(env, url, pid, g) {
+  const a = await camAccess(env, url, pid); if (a.deny) return a.deny;
+  const src = await camSrc(env, pid);
+  const buf = await cachedBlob(`vgrp/${src}/${g}/${(await memo('vd:' + src, 5000, () => kvGet(env, 'vdisc:' + src))) || 0}`, 600, async () => {
+    const rs = (await env.DB.prepare('SELECT sess, data FROM vid_seg WHERE pid=? AND n BETWEEN ? AND ? ORDER BY n').bind(src, g * GRP, g * GRP + GRP - 1).all()).results;
+    const parts = rs.filter((r) => r.sess === rs[0]?.sess).map((r) => new Uint8Array(r.data));
+    if (!parts.length) return null;
+    const out = new Uint8Array(parts.reduce((s, x) => s + x.length, 0)); let o = 0;
+    for (const x of parts) { out.set(x, o); o += x.length; }
+    return out.buffer;
+  });
+  if (!buf) return new Response('gone', { status: 404 });
+  return new Response(buf, { headers: { 'content-type': 'video/iso.segment', 'cache-control': 'private, max-age=600' } });
 }
 
 /* ---------- camera for viewers ---------- */
@@ -2139,6 +2163,8 @@ export default {
       }
       b = p.match(/^\/api\/cam\/([a-z0-9-]+)\/(vlist|live\.m3u8)$/);
       if (b) return b[2] === 'vlist' ? camVList(env, url, b[1]) : camM3u8(env, url, b[1]);
+      b = p.match(/^\/api\/cam\/([a-z0-9-]+)\/vgrp\/(\d+)$/);
+      if (b) return camVGrp(env, url, b[1], +b[2]);
       b = p.match(/^\/api\/cam\/([a-z0-9-]+)\/(vinit|vseg)\/(\d+)$/);
       if (b) return b[2] === 'vinit' ? camVInit(env, url, b[1], +b[3]) : camVSeg(env, url, b[1], +b[3]);
       b = p.match(/^\/api\/bridge\/chunk\/([a-z0-9-]+)$/);
