@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com 'sha256-9a9Iek3CBswFk6w8Le8wrVJPU8x7ahOIy+7Max4S2P0=' 'sha256-Hl/gZJn4SWCJAXGKPdOJeDGl+DpNTxoJx7/74mjP/KM='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com 'sha256-9a9Iek3CBswFk6w8Le8wrVJPU8x7ahOIy+7Max4S2P0=' 'sha256-ytXI+iGdulfZHvf2G+YMTSATXMlyxQcZYI4NLsezLBo='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
 <script>/* old copies of the site (GitHub Pages, workers.dev) open the real one */ if (/github\.io$|workers\.dev$/i.test(location.hostname)) location.replace("https://start3d.az/" + location.hash);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -119,7 +119,7 @@ footer{border-top:1px solid var(--line);padding-block:24px;display:flex;justify-
 .form{display:grid;gap:18px}
 .field{display:grid;gap:6px;min-width:0}
 .field>label,.field>.flabel{font-weight:600;font-size:13.5px}
-select,input[type=number],input[type=text],input[type=tel],input[type=email],input[type=url],textarea{font:inherit;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);width:100%}
+select,input[type=number],input[type=text],input[type=tel],input[type=email],input[type=url],input[type=date],textarea{font:inherit;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);width:100%}
 textarea{min-height:70px;resize:vertical}
 .row{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
 .row>.field{flex:1 1 150px}
@@ -172,6 +172,28 @@ dl.specs dt{color:var(--muted)} dl.specs dd{margin:0;font-family:var(--f-mono);t
 .ok{font-size:13px;color:var(--good)}
 .formula{font-family:var(--f-mono);font-size:12px;color:var(--muted);border-top:1px solid var(--line);padding-top:12px;overflow-x:auto;white-space:nowrap}
 .site-chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.shop-cats{margin:0 0 16px}.shop-cats button{border-radius:999px}
+.shop-test{border:1px dashed var(--accent);border-radius:12px;padding:10px 14px;color:var(--muted);font-size:14px;margin:0 0 16px}
+.shop-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr));gap:14px}
+.shop-card{display:grid;grid-template-rows:auto 1fr auto;gap:10px;padding:12px}
+.shop-card .ph{aspect-ratio:4/3;border-radius:10px;background:var(--bg);display:grid;place-items:center;font-size:42px;overflow:hidden}
+.shop-card .ph img{width:100%;height:100%;object-fit:cover}
+.shop-card .ph.empty{aspect-ratio:auto;height:96px}
+.shop-card h3{font-size:16px;margin:0 0 4px}.shop-card p{margin:0;color:var(--muted);font-size:13.5px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.shop-card .buy{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.shop-card .pr{font-weight:800;font-size:18px}
+.shop-cart{margin-top:20px;display:grid;gap:10px}
+.shop-cart .ln{display:flex;justify-content:space-between;gap:10px;align-items:center}
+.shop-cart .qty{display:inline-flex;align-items:center;gap:6px}.shop-cart .qty button{min-width:32px}
+.shop-form{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr))}
+.shop-form label{display:grid;gap:4px;font-size:13px;color:var(--muted)}
+.learn-steps{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr))}
+.learn-steps b{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--accent);color:var(--accent-ink);font-weight:800}
+.learn-steps h3{margin:10px 0 4px;font-size:17px}.learn-steps p{margin:0;color:var(--muted)}
+.shop-ops{display:grid;gap:12px}.shop-ops .it{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.shop-ops .it img{width:48px;height:48px;border-radius:8px;object-fit:cover}
+.shop-ops form{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr))}
+.shop-ops form label{display:grid;gap:4px;font-size:13px;color:var(--muted)}.shop-ops form .wide{grid-column:1/-1}
 .site-chips a{display:inline-flex;align-items:center;gap:7px;padding:6px 12px 6px 6px;border:1px solid var(--line);border-radius:999px;color:var(--ink);text-decoration:none;font-size:13.5px;font-weight:600;min-height:36px}
 .site-chips a::after{content:'↗';opacity:.55;font-size:12px}
 .site-chips a:hover{border-color:var(--accent,#FF8A2A)}
@@ -691,6 +713,8 @@ html .lang-pr .langs button[aria-pressed="true"]{background:rgba(255,255,255,.08
       <a href="#catalog" data-route="catalog" data-i="nav_catalog"></a>
       <a href="#free" data-route="free" data-i="nav_free"></a>
       <a href="#live" data-route="live"><span data-i="nav_live"></span><span class="cnt" id="live-cnt" hidden></span></a>
+      <a href="#shop" data-route="shop" id="nav-shop" hidden><span data-i="nav_shop"></span><span class="cnt" id="cart-cnt" hidden></span></a>
+      <a href="#learn" data-route="learn" id="nav-learn" hidden data-i="nav_learn"></a>
       <a href="#orders" data-route="orders"><span data-i="nav_orders"></span><span class="cnt" id="my-cnt" hidden></span></a>
       <a href="#ops" data-route="ops" id="nav-ops" hidden><span data-i="nav_ops"></span><span class="cnt" id="ops-cnt" hidden></span></a>
       <a href="#admin" data-route="admin"><span data-i="nav_admin"></span><span class="cnt" id="adm-cnt" hidden></span></a>
@@ -941,6 +965,29 @@ html .lang-pr .langs button[aria-pressed="true"]{background:rgba(255,255,255,.08
   <div class="live-grid" id="live-done"></div>
 </section>
 
+<!-- SHOP -->
+<section id="view-shop" hidden>
+  <div class="page-head"><div><h1 data-i="shop_h"></h1><p data-i="shop_p"></p></div></div>
+  <p class="shop-test" id="shop-test" hidden></p>
+  <div class="site-chips shop-cats" id="shop-cats"></div>
+  <div class="shop-grid" id="shop-grid"></div>
+  <div class="panel shop-cart" id="shop-cart" hidden></div>
+</section>
+
+<!-- LEARN -->
+<section id="view-learn" hidden>
+  <div class="page-head"><div><h1 data-i="learn_h"></h1><p data-i="learn_p"></p></div></div>
+  <p class="shop-test" id="learn-test" hidden></p>
+  <div class="learn-steps">
+    <div class="panel"><b>1</b><h3 data-i="learn_s1h"></h3><p data-i="learn_s1"></p></div>
+    <div class="panel"><b>2</b><h3 data-i="learn_s2h"></h3><p data-i="learn_s2"></p></div>
+    <div class="panel"><b>3</b><h3 data-i="learn_s3h"></h3><p data-i="learn_s3"></p></div>
+  </div>
+  <h2 data-i="learn_courses" style="margin:32px 0 14px"></h2>
+  <div class="shop-grid" id="learn-grid"></div>
+  <div class="panel shop-cart" id="learn-form" hidden></div>
+</section>
+
 <!-- MY ORDERS -->
 <section id="view-orders" hidden>
   <div class="page-head"><div><h1 data-i="ord_h"></h1><p data-i="ord_p"></p></div><a class="btn btn-primary" href="#new" data-i="nav_new"></a></div>
@@ -1086,6 +1133,48 @@ const LANGS = ['az','ru','uk','en'];
 /* [az, ru, uk, en] */
 const T = {
 nav_new:['Sifariş ver','Заказать','Замовити','Order'],
+nav_shop:['Mağaza','Магазин','Магазин','Shop'],
+nav_learn:['Təlim','Обучение','Навчання','Courses'],
+shop_h:['Mağaza','Магазин','Магазин','Shop'],
+shop_p:['Hazır məmulatlar, plastik, ehtiyat hissələri və 3D printerlər. Sifariş edin — operator əlaqə saxlayacaq.','Готовые изделия, пластик, запчасти и сами 3D-принтеры. Оставьте заявку — оператор свяжется с вами.','Готові вироби, пластик, запчастини та 3D-принтери. Залиште заявку — оператор зв\'яжеться з вами.','Ready-made items, filament, spare parts and 3D printers. Leave a request and an operator will contact you.'],
+shop_test:['Bu bölməni hələ yalnız operatorlar görür. Hamı üçün açmaq: panel → Mağaza.','Этот раздел пока видят только операторы. Открыть для всех: панель → Магазин.','Цей розділ поки бачать лише оператори. Відкрити для всіх: панель → Магазин.','Only operators see this section for now. Open it for everyone: panel → Shop.'],
+shc_all:['Hamısı','Все','Усі','All'],
+cat_goods:['Məmulatlar','Изделия','Вироби','Items'],
+cat_filament:['Plastik','Пластик','Пластик','Filament'],
+cat_parts:['Ehtiyat hissələri','Запчасти','Запчастини','Spare parts'],
+cat_printers:['Printerlər','Принтеры','Принтери','Printers'],
+sh_stock:['Mövcuddur','В наличии','Є в наявності','In stock'],
+sh_order:['Sifarişlə','Под заказ','Під замовлення','To order'],
+sh_add:['Səbətə','В корзину','До кошика','Add to cart'],
+sh_in_cart:['Səbətdə: {n}','В корзине: {n}','У кошику: {n}','In cart: {n}'],
+sh_cart:['Səbət','Корзина','Кошик','Cart'],
+sh_total:['Cəmi','Итого','Разом','Total'],
+sh_empty:['Hələ heç nə yoxdur — tezliklə əlavə edəcəyik.','Пока пусто — скоро добавим.','Поки порожньо — скоро додамо.','Nothing here yet — coming soon.'],
+sh_name:['Adınız','Ваше имя','Ваше ім\'я','Your name'],
+sh_phone:['Telefon','Телефон','Телефон','Phone'],
+sh_pickup:['Özüm götürərəm','Самовывоз','Самовивіз','Pick up'],
+sh_courier:['Çatdırılma','Доставка','Доставка','Delivery'],
+sh_addr:['Ünvan','Адрес','Адреса','Address'],
+sh_note:['Şərh','Комментарий','Коментар','Comment'],
+sh_send:['Sifariş göndər','Отправить заявку','Надіслати заявку','Send request'],
+sh_sent:['Qəbul edildi! Sorğu №{n}. Operator tezliklə zəng edəcək.','Принято! Заявка №{n}. Оператор скоро свяжется с вами.','Прийнято! Заявка №{n}. Оператор скоро зв\'яжеться з вами.','Received! Request #{n}. An operator will contact you soon.'],
+sh_need:['Ad və telefon nömrəsini yazın','Укажите имя и телефон','Вкажіть ім\'я та телефон','Enter your name and phone'],
+learn_h:['Uşaqlar üçün 3D çap kursu','Курс 3D-печати для детей','Курс 3D-друку для дітей','3D printing course for kids'],
+learn_p:['Bir həftə: printer evinizdə, dərslər onlayn. Sonra istəsəniz, printeri endirimlə ala bilərsiniz.','Неделя: принтер у вас дома, уроки онлайн. Потом, если захотите, — принтер в покупку со скидкой.','Тиждень: принтер у вас вдома, уроки онлайн. Потім, якщо захочете, — принтер у покупку зі знижкою.','One week: the printer at your home, lessons online. Then, if you like, buy the printer at a discount.'],
+learn_s1h:['Yazılın','Запишитесь','Запишіться','Sign up'],
+learn_s1:['Kursu seçin və başlanğıc günü yazın — operator zəng edəcək.','Выберите курс и удобный день начала — оператор перезвонит.','Оберіть курс і зручний день початку — оператор передзвонить.','Pick a course and a start day — an operator will call you.'],
+learn_s2h:['Printer evinizdə','Принтер у вас дома','Принтер у вас вдома','The printer comes home'],
+learn_s2:['Kurs müddətinə printeri gətirib quraşdırırıq. Uşaq hər gün öz modelini çap edir.','На время курса привозим и настраиваем принтер. Каждый день ребёнок печатает свою модель.','На час курсу привозимо й налаштовуємо принтер. Щодня дитина друкує свою модель.','We bring and set up a printer for the course. Every day the child prints their own model.'],
+learn_s3h:['Sonra — seçim sizindir','Дальше — решать вам','Далі — вирішувати вам','Then it is up to you'],
+learn_s3:['Printeri qaytarın və ya alın: kursun qiyməti printerin qiymətindən çıxılır.','Вернёте принтер — или оставите себе: стоимость курса вычтем из цены принтера.','Повернете принтер — або залишите собі: вартість курсу віднімемо від ціни принтера.','Return the printer — or keep it: the course price is taken off the printer price.'],
+learn_courses:['Kurslar','Курсы','Курси','Courses'],
+learn_days:['{n} gün','{n} дней','{n} днів','{n} days'],
+learn_deposit:['Printer üçün girov {n} AZN — kursdan sonra qaytarılır','Залог за принтер {n} AZN — вернём после курса','Застава за принтер {n} AZN — повернемо після курсу','Printer deposit {n} AZN — returned after the course'],
+learn_go:['Yazılmaq','Записаться','Записатися','Sign up'],
+learn_child:['Uşağın adı','Имя ребёнка','Ім\'я дитини','Child\'s name'],
+learn_age:['Yaşı','Возраст','Вік','Age'],
+learn_start:['Başlanğıc','Начало','Початок','Start'],
+learn_addr:['Printeri hara gətirək','Куда привезти принтер','Куди привезти принтер','Where to bring the printer'],
 nav_catalog:['Kataloq','Каталог','Каталог','Catalog'],
 nav_live:['Canlı','Эфир','Ефір','Live'],
 nav_free:['🎁 Pulsuz','🎁 Бесплатно','🎁 Безкоштовно','🎁 Free'],
@@ -1969,7 +2058,7 @@ function srvRetry(){
 async function detectServer(){
   if (!/^https?:$/.test(location.protocol) || /claude\.ai|claudeusercontent|github\.io/.test(location.host)) return;
   try { const j = await api('/api/health'); if (!j.ok) throw new Error('down'); {
-    SERVER = j; document.body.classList.add('online'); srvTry = 0; if ($('srv-down')) $('srv-down').hidden = true;
+    SERVER = j; shopLoad(); document.body.classList.add('online'); srvTry = 0; if ($('srv-down')) $('srv-down').hidden = true;
     // real site: drop the demo orders and alerts that seed the offline demo
     const n = S.orders.length; S.orders = S.orders.filter(o => o.server); S.alerts = [];
     if (S.orders.length !== n) save();
@@ -3120,7 +3209,7 @@ const opsApi = async (path, body) => {
   return j;
 };
 function opsLogout(silent){ OPTOK = ''; try { localStorage.removeItem('s3d-op'); } catch(e){} OPS = null; $('nav-ops').hidden = true; if (!silent) location.hash = 'home'; else if (route() === 'ops') renderOps(); }
-async function loadOps(){ if (!OPTOK || !SERVER) return; opsLoadedAt = Date.now(); try { OPS = await opsApi('/api/op/state'); opsBadge(); if (!CALC_CFG) await calcLoadCfg(); if (route() === 'ops') renderOps(); } catch(e){} }
+async function loadOps(){ if (!OPTOK || !SERVER) return; opsLoadedAt = Date.now(); try { OPS = await opsApi('/api/op/state'); opsBadge(); if (!SHOP.op) shopLoad(); if (!CALC_CFG) await calcLoadCfg(); if (route() === 'ops') renderOps(); } catch(e){} }
 function opsBadge(){
   if (!OPS) return;
   const n = OPS.orders.filter(o => ['review','paycheck'].includes(o.status)).length + OPS.free.filter(a => a.status === 'new').length;
@@ -3348,6 +3437,162 @@ function calcRender(){
 function calcSetRate(el){ const ks = el.dataset.rate.split('.'), v = Math.max(0, +el.value || 0); CALC_CFG = CALC_CFG || {}; let o = CALC_CFG; ks.slice(0, -1).forEach(k => o = o[k] = o[k] || {}); o[ks[ks.length - 1]] = v; }
 async function calcLoadCfg(){ try { const r = await opsApi('/api/op/costcfg'); if (r.cfg) CALC_CFG = r.cfg; } catch(e){} }
 
+/* ---------- shop and kids' courses ----------
+   Items come from the server; until the shop is opened only operators see it (test run). A cart / course sign-up is a request
+   to the operators' group: payment and delivery are arranged by the operator, like print orders. */
+let SHOP = { open:false, items:[], loaded:false }, shopCat = 'all', learnPick = null, shopSentId = 0;
+const CART_KEY = 's3d-cart';
+let CART = (() => { try { return JSON.parse(localStorage.getItem(CART_KEY)) || {}; } catch(e){ return {}; } })();
+const cartSave = () => { try { localStorage.setItem(CART_KEY, JSON.stringify(CART)); } catch(e){} cartBadge(); };
+const shopItem = id => SHOP.items.find(x => x.id === +id);
+const money = v => v == null ? '—' : (Math.round(v * 100) / 100) + ' AZN';
+function cartLines(){ return Object.entries(CART).map(([id, q]) => ({ it: shopItem(id), q })).filter(x => x.it && x.it.kind !== 'course'); }
+function cartBadge(){ const n = cartLines().reduce((s, x) => s + x.q, 0); const c = $('cart-cnt'); if (c){ c.hidden = !n; c.textContent = n; } }
+async function shopLoad(){
+  try {
+    const r = await fetch('/api/shop', {cache:'no-store', headers: OPTOK ? {'x-op': OPTOK} : {}});
+    const j = await r.json(); SHOP = { open: !!j.open, items: j.items || [], loaded: true, op: !!j.op };
+  } catch(e){ return; }
+  const vis = SHOP.open || SHOP.op;
+  $('nav-shop').hidden = !vis; $('nav-learn').hidden = !vis;
+  cartBadge();
+  if (!vis && (route() === 'shop' || route() === 'learn')) location.hash = 'home';
+  if (route() === 'shop') renderShop(); if (route() === 'learn') renderLearn();
+}
+const shopTestNote = id => { $(id).hidden = SHOP.open || !SHOP.op; $(id).textContent = t('shop_test'); };
+const shopPhoto = (it, icon) => `<div class="ph${it.photo ? '' : ' empty'}">${it.photo ? `<img src="${esc(it.photo)}" alt="" loading="lazy">` : icon}</div>`;
+const CAT_ICON = { goods:'🧩', filament:'🧵', parts:'🔩', printers:'🖨', course:'🎓' };
+function renderShop(){
+  if (!SHOP.loaded){ $('shop-grid').innerHTML = '<p class="note">…</p>'; return; }
+  shopTestNote('shop-test');
+  const goods = SHOP.items.filter(x => x.kind !== 'course' && (x.visible || SHOP.op));
+  const cats = ['all', ...['goods','filament','parts','printers'].filter(c => goods.some(x => x.cat === c))];
+  if (!cats.includes(shopCat)) shopCat = 'all';
+  $('shop-cats').innerHTML = cats.length > 2 ? cats.map(c => `<button type="button" class="btn-sm" data-cat="${c}" aria-pressed="${shopCat === c}">${t(c === 'all' ? 'shc_all' : 'cat_' + c)}</button>`).join('') : '';
+  const list = goods.filter(x => shopCat === 'all' || x.cat === shopCat);
+  $('shop-grid').innerHTML = list.length ? list.map(it => `<div class="panel shop-card">${shopPhoto(it, CAT_ICON[it.cat] || '🧩')}
+    <div><h3>${esc(it.title)}${it.visible ? '' : ' <span class="pill">скрыт</span>'}</h3><p>${esc(it.descr)}</p></div>
+    <div class="buy"><span class="pr mono">${money(it.price)}</span><span class="note">${it.stock > 0 ? t('sh_stock') : t('sh_order')}</span>
+      <button type="button" class="btn-sm ${CART[it.id] ? '' : 'btn-primary'}" data-add="${it.id}">${CART[it.id] ? t('sh_in_cart', {n: CART[it.id]}) : t('sh_add')}</button></div></div>`).join('')
+    : `<p class="note">${t('sh_empty')}</p>`;
+  renderCart();
+}
+function shopFormHtml(course){
+  return `<div class="shop-form">
+    <label>${t('sh_name')}<input type="text" id="sh-name" autocomplete="name" maxlength="60"></label>
+    <label>${t('sh_phone')}<input id="sh-phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="30" placeholder="050 000 00 00"></label>
+    ${course ? `<label>${t('learn_child')}<input type="text" id="sh-child" maxlength="60"></label><label>${t('learn_age')}<input type="text" id="sh-age" inputmode="numeric" maxlength="3"></label>
+      <label>${t('learn_start')}<input id="sh-start" type="date"></label><label>${t('learn_addr')}<input type="text" id="sh-addr" maxlength="200"></label>`
+    : `<label>${t('sh_courier')}<select id="sh-deliv"><option value="pickup">${t('sh_pickup')}</option><option value="courier">${t('sh_courier')}</option></select></label>
+      <label>${t('sh_addr')}<input type="text" id="sh-addr" maxlength="200"></label>`}
+    <label style="grid-column:1/-1">${t('sh_note')}<input type="text" id="sh-note" maxlength="500"></label></div>
+    <div class="row"><button type="button" class="btn btn-primary" id="sh-send">${t('sh_send')}</button><span class="note" id="sh-msg"></span></div>`;
+}
+async function shopSend(items, course){
+  const v = id => ($(id) ? $(id).value.trim() : '');
+  const b = { items, name: v('sh-name'), phone: v('sh-phone'), addr: v('sh-addr'), note: v('sh-note'), deliv: v('sh-deliv'), child: v('sh-child'), age: v('sh-age'), start: v('sh-start'), lang };
+  if (!b.name || b.phone.replace(/\D/g, '').length < 9){ $('sh-msg').textContent = t('sh_need'); return; }
+  $('sh-send').disabled = true;
+  try {
+    const r = await fetch('/api/shop', {method:'POST', headers:{'content-type':'application/json', ...(OPTOK ? {'x-op': OPTOK} : {})}, body: JSON.stringify(b)});
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.ok) throw new Error(j.error || r.status);
+    shopSentId = j.id;
+    if (!course){ CART = {}; cartSave(); renderShop(); } else { learnPick = null; renderLearn(); }
+    toast(t('sh_sent', {n: j.id}));
+  } catch(e){ $('sh-send').disabled = false; $('sh-msg').textContent = e.message === 'too_many' ? t('too_many') : t('sh_need'); }
+}
+function renderCart(){
+  const box = $('shop-cart'), lines = cartLines();
+  if (!lines.length){ box.hidden = !shopSentId; box.innerHTML = shopSentId ? `<p>✓ ${t('sh_sent', {n: shopSentId})}</p>` : ''; return; }
+  box.hidden = false;
+  const total = lines.reduce((s, x) => s + (x.it.price || 0) * x.q, 0);
+  box.innerHTML = `<h2 style="margin:0">${t('sh_cart')}</h2>${lines.map(x => `<div class="ln"><span>${esc(x.it.title)}</span><span class="qty">
+      <button type="button" class="btn-sm" data-q="${x.it.id}" data-d="-1">−</button><b class="mono">${x.q}</b><button type="button" class="btn-sm" data-q="${x.it.id}" data-d="1">+</button>
+      <span class="mono">${money((x.it.price || 0) * x.q)}</span></span></div>`).join('')}
+    <div class="ln"><b>${t('sh_total')}</b><b class="mono">${money(total)}</b></div>${shopFormHtml(false)}`;
+  $('sh-send').onclick = () => shopSend(lines.map(x => ({id: x.it.id, qty: x.q})), false);
+}
+function renderLearn(){
+  if (!SHOP.loaded){ $('learn-grid').innerHTML = '<p class="note">…</p>'; return; }
+  shopTestNote('learn-test');
+  const list = SHOP.items.filter(x => x.kind === 'course' && (x.visible || SHOP.op));
+  $('learn-grid').innerHTML = list.length ? list.map(it => `<div class="panel shop-card">${shopPhoto(it, '🎓')}
+    <div><h3>${esc(it.title)}${it.visible ? '' : ' <span class="pill">скрыт</span>'}</h3><p>${esc(it.descr)}</p>
+      ${it.deposit ? `<p class="note" style="margin-top:6px">${t('learn_deposit', {n: it.deposit})}</p>` : ''}</div>
+    <div class="buy"><span class="pr mono">${money(it.price)}</span>${it.days ? `<span class="note">${t('learn_days', {n: it.days})}</span>` : ''}
+      <button type="button" class="btn-sm btn-primary" data-learn="${it.id}">${t('learn_go')}</button></div></div>`).join('')
+    : `<p class="note">${t('sh_empty')}</p>`;
+  const box = $('learn-form'), it = learnPick && shopItem(learnPick);
+  box.hidden = !it;
+  if (it){ box.innerHTML = `<h2 style="margin:0">${esc(it.title)} · <span class="mono">${money(it.price)}</span></h2>${shopFormHtml(true)}`;
+    $('sh-send').onclick = () => shopSend([{id: it.id, qty: 1}], true); }
+}
+document.addEventListener('click', e => {
+  const a = e.target.closest('[data-add]'); if (a){ CART[a.dataset.add] = (CART[a.dataset.add] || 0) + 1; shopSentId = 0; cartSave(); renderShop(); return; }
+  const q = e.target.closest('[data-q]'); if (q){ const id = q.dataset.q, n = (CART[id] || 0) + +q.dataset.d; if (n > 0) CART[id] = n; else delete CART[id]; cartSave(); renderShop(); return; }
+  const c = e.target.closest('[data-cat]'); if (c){ shopCat = c.dataset.cat; renderShop(); return; }
+  const l = e.target.closest('[data-learn]'); if (l){ learnPick = +l.dataset.learn; renderLearn(); $('learn-form').scrollIntoView({behavior:'smooth', block:'start'}); return; }
+});
+/* operators: items, courses, photos, open for everyone */
+let shopEdit = null;
+async function shopOpsRender(){
+  await shopLoad();
+  const items = SHOP.items, row = it => `<div class="panel it">${it.photo ? `<img src="${esc(it.photo)}" alt="">` : `<span style="font-size:28px">${CAT_ICON[it.kind === 'course' ? 'course' : it.cat] || '🧩'}</span>`}
+    <div style="flex:1;min-width:160px"><b>${esc(it.title)}</b><div class="note">${it.kind === 'course' ? 'Курс' : t('cat_' + it.cat)} · ${money(it.price)}${it.kind !== 'course' ? ` · остаток ${it.stock ?? '—'}` : it.days ? ` · ${it.days} дн.` : ''}${it.visible ? '' : ' · скрыт'}</div></div>
+    <button type="button" class="btn-sm" data-sedit="${it.id}">Изменить</button></div>`;
+  let reqs = [];
+  try { reqs = (await opsApi('/api/op/shop/reqs')).reqs || []; } catch(e){}
+  $('ops-body').innerHTML = `<div class="shop-ops" id="shop-ops">
+    <div class="panel it"><div><b>${SHOP.open ? '🟢 Магазин и обучение видны всем' : '🔒 Видны только операторам (тест)'}</b><div class="note">Ссылки: <a href="#shop">Магазин</a> · <a href="#learn">Обучение</a></div></div>
+      <button type="button" class="btn-sm ${SHOP.open ? '' : 'btn-primary'}" id="shop-open">${SHOP.open ? 'Скрыть от клиентов' : 'Открыть для всех'}</button></div>
+    <div class="row"><button type="button" class="btn-sm btn-primary" data-snew="item">+ Товар</button><button type="button" class="btn-sm btn-primary" data-snew="course">+ Курс</button></div>
+    <div id="shop-edit"></div>
+    ${items.length ? items.map(row).join('') : '<p class="note">Пока пусто. Добавьте первый товар или курс.</p>'}
+    <h3 style="margin:16px 0 0">Последние заявки</h3>
+    ${reqs.length ? reqs.map(r => `<div class="panel"><b>${r.kind === 'course' ? '🎓' : '🛒'} #${r.id}</b> · ${esc(r.data.name)} <span class="mono">${esc(r.data.phone)}</span> · ${money(r.data.total)}
+      <div class="note">${r.data.lines.map(l => esc(l.title) + ' × ' + l.qty).join(', ')} · ${new Date(r.created_at).toLocaleString('ru-RU')}</div></div>`).join('') : '<p class="note">Заявок пока нет.</p>'}
+  </div>`;
+  $('shop-open').onclick = async () => { try { await opsApi('/api/op/shop/open', {open: !SHOP.open}); shopOpsRender(); } catch(e){ toast(e.message); } };
+  $('shop-ops').querySelectorAll('[data-snew]').forEach(b => b.onclick = () => shopEditForm({kind: b.dataset.snew, cat: 'goods', visible: true}));
+  $('shop-ops').querySelectorAll('[data-sedit]').forEach(b => b.onclick = () => shopEditForm(shopItem(b.dataset.sedit)));
+}
+function shopEditForm(it){
+  const c = it.kind === 'course', f = (k, l, type, extra) => `<label>${l}<input name="${k}" type="${type || 'text'}" value="${esc(it[k] ?? '')}" ${extra || ''}></label>`;
+  $('shop-edit').innerHTML = `<form class="panel" id="shop-form"><h3 class="wide" style="margin:0">${it.id ? 'Изменить' : 'Новый'} ${c ? 'курс' : 'товар'}</h3>
+    ${f('title', 'Название', 'text', 'maxlength="120" required')}
+    ${c ? '' : `<label>Категория<select name="cat">${['goods','filament','parts','printers'].map(k => `<option value="${k}" ${it.cat === k ? 'selected' : ''}>${t('cat_' + k)}</option>`).join('')}</select></label>`}
+    ${f('price', 'Цена, AZN', 'number', 'min="0" step="0.01"')}
+    ${c ? f('days', 'Длительность, дней', 'number', 'min="1"') + f('deposit', 'Залог за принтер, AZN', 'number', 'min="0"') : f('stock', 'Остаток, шт. (0 — под заказ)', 'number', 'min="0"')}
+    ${f('sort', 'Порядок (меньше — выше)', 'number')}
+    <label class="wide">Описание<textarea name="descr" rows="3" maxlength="1500">${esc(it.descr || '')}</textarea></label>
+    <label><span><input type="checkbox" name="visible" ${it.visible !== false ? 'checked' : ''}> показывать на сайте</span></label>
+    <label>Фото (JPG/PNG)<input type="file" name="photo" accept="image/*"></label>
+    <div class="row wide"><button type="submit" class="btn-sm btn-primary">Сохранить</button><button type="button" class="btn-sm" id="shop-cancel">Отмена</button>
+      ${it.id ? '<button type="button" class="btn-sm" id="shop-del">Удалить</button>' : ''}</div></form>`;
+  const form = $('shop-form'); form.scrollIntoView({behavior:'smooth', block:'start'});
+  $('shop-cancel').onclick = () => { $('shop-edit').innerHTML = ''; };
+  if ($('shop-del')) $('shop-del').onclick = async () => { if (!confirm('Удалить «' + it.title + '»?')) return; try { await fetch('/api/op/shop/item/' + it.id, {method:'DELETE', headers:{'x-op': OPTOK}}); shopOpsRender(); } catch(e){ toast(e.message); } };
+  form.onsubmit = async e => {
+    e.preventDefault(); const d = new FormData(form), b = { kind: it.kind };
+    for (const k of ['title','cat','price','days','deposit','stock','sort','descr']) if (d.has(k)) b[k] = d.get(k);
+    b.visible = !!d.get('visible');
+    try {
+      const r = await opsApi('/api/op/shop/item' + (it.id ? '/' + it.id : ''), b);
+      const file = d.get('photo');
+      if (file && file.size){ const jpg = await shrinkImage(file, 1200); const u = await fetch('/api/op/shop/photo/' + r.id, {method:'POST', headers:{'x-op': OPTOK, 'content-type':'image/jpeg'}, body: jpg}); if (!u.ok) toast('Фото не загрузилось'); }
+      toast('Сохранено'); shopOpsRender();
+    } catch(err){ toast(err.message); }
+  };
+}
+// photo → JPEG no wider/taller than max px (keeps uploads small)
+function shrinkImage(file, max){
+  return new Promise((res, rej) => { const img = new Image(), url = URL.createObjectURL(file);
+    img.onload = () => { const k = Math.min(1, max / Math.max(img.width, img.height)), cv = document.createElement('canvas'); cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k);
+      cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height); URL.revokeObjectURL(url); cv.toBlob(b => b ? res(b) : rej(new Error('photo')), 'image/jpeg', .84); };
+    img.onerror = () => rej(new Error('photo')); img.src = url; });
+}
+
 function renderOps(){
   $('ops-login').hidden = !!OPTOK; $('ops-login').textContent = t('ops_need_login');
   $('ops-refresh').hidden = $('ops-logout').hidden = !OPTOK;
@@ -3355,9 +3600,10 @@ function renderOps(){
   if (!OPS){ $('ops-body').innerHTML = '<p class="note">…</p>'; if (Date.now() - opsLoadedAt > 3000) loadOps(); return; }
   const active = OPS.orders.filter(o => !['done','rejected'].includes(o.status));
   const freeNew = OPS.free.filter(a => a.status === 'new').length;
-  $('ops-tabs').innerHTML = [['orders', `Заказы · ${active.length}`], ['printers', 'Принтеры'], ['free', `Розыгрыш${freeNew ? ' · ' + freeNew + ' новых' : ''}`], ['calc', '🧮 Расчёт']]
+  $('ops-tabs').innerHTML = [['orders', `Заказы · ${active.length}`], ['printers', 'Принтеры'], ['free', `Розыгрыш${freeNew ? ' · ' + freeNew + ' новых' : ''}`], ['calc', '🧮 Расчёт'], ['shop', '🛒 Магазин']]
     .map(([k, l]) => `<button type="button" class="btn-sm" data-tab="${k}" aria-pressed="${opsTab === k}">${l}</button>`).join('');
   if (opsTab === 'calc'){ if (!$('calc')) calcRender(); else calcFillOrders(); return; } // the calculator keeps its own inputs
+  if (opsTab === 'shop'){ if (!$('shop-ops')) shopOpsRender(); return; }
   let html = '';
   // print counter: finished prints today / this week / this month / all time
   const S = OPS.stats || {tot:{d:0,w:0,m:0,a:0,fail:0}, by:{}, orders:0};
@@ -3452,7 +3698,7 @@ $('ops-logout').onclick = async () => { try { await opsApi('/api/op/logout', {})
 setInterval(() => { if (OPTOK && SERVER && (route() === 'ops' || Date.now() - opsLoadedAt > 60000)) loadOps(); }, 10000);
 
 let camPid = '', camTok = '';
-const ROUTES = ['home','new','free','cam','ops','catalog','live','orders','track','admin'];
+const ROUTES = ['home','new','free','cam','ops','catalog','live','shop','learn','orders','track','admin'];
 function route(){
   const h = location.hash.slice(1);
   if (h.startsWith('op-')){ OPTOK = h.slice(3); try { localStorage.setItem('s3d-op', OPTOK); } catch(e){} history.replaceState(null, '', location.pathname + location.search + '#ops'); return 'ops'; }
@@ -3473,6 +3719,8 @@ function full(){
   if (r === 'track'){ if (!O(trackId) && trackCode) adoptOrder(trackId, trackCode); renderTrack(); }
   if (r === 'admin'){ adminSeen = true; renderAdmin(); }
   if (r === 'live' || r === 'home') renderLive();
+  if (r === 'shop') renderShop();
+  if (r === 'learn') renderLearn();
   lastSig = sig(); live();
 }
 function live(){

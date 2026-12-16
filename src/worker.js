@@ -38,9 +38,13 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS rl (k TEXT PRIMARY KEY, n INTEGER NOT NULL, exp INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS hits (day TEXT NOT NULL, vid TEXT NOT NULL, src TEXT, live INTEGER DEFAULT 0, PRIMARY KEY (day, vid))`,
   `CREATE TABLE IF NOT EXISTS prints (id INTEGER PRIMARY KEY AUTOINCREMENT, pid TEXT, order_id TEXT, state TEXT, ended INTEGER)`,
+  // shop and kids' courses: items filled in by operators in the panel; requests go to the operators' group
+  `CREATE TABLE IF NOT EXISTS shop_items (id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, cat TEXT, title TEXT NOT NULL, descr TEXT,
+    price REAL, deposit REAL, days INTEGER, stock INTEGER, visible INTEGER DEFAULT 1, sort INTEGER DEFAULT 0, photo BLOB, photo_v INTEGER DEFAULT 0, updated_at INTEGER)`,
+  `CREATE TABLE IF NOT EXISTS shop_reqs (id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT, data TEXT, created_at INTEGER)`,
 ];
 // Rate limits for what visitors can send (orders, files, applications): per IP address and time window.
-const LIMITS = { hit: [[40, 3600e3]], order: [[6, 3600e3], [20, 864e5]], file: [[40, 3600e3]], free: [[3, 3600e3]], small: [[20, 3600e3]], tg: [[60, 3600e3]] };
+const LIMITS = { shop: [[5, 3600e3], [15, 864e5]], hit: [[40, 3600e3]], order: [[6, 3600e3], [20, 864e5]], file: [[40, 3600e3]], free: [[3, 3600e3]], small: [[20, 3600e3]], tg: [[60, 3600e3]] };
 async function limited(env, req, bucket) {
   const ip = req.headers.get('cf-connecting-ip') || 'x', t = now();
   if (Math.random() < 0.02) await env.DB.prepare('DELETE FROM rl WHERE exp < ?').bind(t).run();
@@ -2023,6 +2027,80 @@ async function opCreateOrder(env, req, origin, who) {
   await postToOperators(env, o);
   return json({ ok: true, id, code, url: orderUrl(env.PUBLIC_ORIGIN || origin, o) });
 }
+/* ---------- shop and courses ----------
+   Until /shop_open (or the panel switch) only operators see them: a test run before showing clients. */
+const SHOP_CATS = ['goods', 'filament', 'parts', 'printers'];
+const shopOpen = async (env) => (await kvGet(env, 'shop_open')) === '1';
+const shopRow = (r) => ({ id: r.id, kind: r.kind, cat: r.cat, title: r.title, descr: r.descr || '', price: r.price, deposit: r.deposit, days: r.days,
+  stock: r.stock, visible: !!r.visible, sort: r.sort || 0, photo: r.photo_v ? `/api/shop/photo/${r.id}?v=${r.photo_v}` : '' });
+async function shopList(env, req, url) {
+  const op = req.headers.get('x-op') ? !!(await opAuth(env, req, url)) : false, open = await shopOpen(env);
+  if (!open && !op) return json({ open: false, items: [] });
+  const rs = await env.DB.prepare(`SELECT id, kind, cat, title, descr, price, deposit, days, stock, visible, sort, photo_v FROM shop_items ${op ? '' : 'WHERE visible=1'} ORDER BY sort, id`).all();
+  return json({ open, op, items: rs.results.map(shopRow) });
+}
+async function shopPhoto(env, id) {
+  const r = await env.DB.prepare('SELECT photo FROM shop_items WHERE id=?').bind(id).first();
+  if (!r || !r.photo) return new Response('none', { status: 404 });
+  const u = new Uint8Array(r.photo), type = u[0] === 0x89 ? 'image/png' : u[0] === 0x52 ? 'image/webp' : 'image/jpeg';
+  return new Response(r.photo, { headers: { 'content-type': type, 'cache-control': 'public, max-age=31536000, immutable' } });
+}
+// A cart or a course sign-up from the site → one message to the operators' group (prices taken from the database).
+async function shopRequest(env, req, url) {
+  const op = req.headers.get('x-op') ? !!(await opAuth(env, req, url)) : false;
+  if (!(await shopOpen(env)) && !op) return json({ error: 'closed' }, 403);
+  const lim = await limited(env, req, 'shop'); if (lim) return lim;
+  const b = await req.json().catch(() => null); if (!b || typeof b !== 'object') return json({ error: 'bad_json' }, 400);
+  const name = clip(b.name, 60), phone = clip(b.phone, 30);
+  if (!name || normPhone(phone).length < 9) return json({ error: 'need_contact' }, 400);
+  const ids = (Array.isArray(b.items) ? b.items : []).slice(0, 30).map((x) => ({ id: Math.round(+x.id), qty: Math.max(1, Math.min(99, Math.round(+x.qty || 1))) })).filter((x) => x.id > 0);
+  if (!ids.length) return json({ error: 'empty' }, 400);
+  const rows = (await env.DB.prepare(`SELECT id, kind, title, price, deposit, days, stock FROM shop_items WHERE visible=1 AND id IN (${ids.map(() => '?').join(',')})`).bind(...ids.map((x) => x.id)).all()).results;
+  const lines = ids.map((x) => ({ ...x, r: rows.find((r) => r.id === x.id) })).filter((x) => x.r);
+  if (!lines.length) return json({ error: 'empty' }, 400);
+  const course = lines.some((x) => x.r.kind === 'course'), total = lines.reduce((s2, x) => s2 + (x.r.price || 0) * x.qty, 0);
+  const deposit = lines.reduce((s2, x) => s2 + (x.r.kind === 'course' ? (x.r.deposit || 0) * x.qty : 0), 0);
+  const data = { name, phone, contact: clip(b.contact, 60), note: clip(b.note, 500), deliv: clip(b.deliv, 20), addr: clip(b.addr, 200),
+    child: clip(b.child, 60), age: clip(b.age, 10), start: clip(b.start, 20), lines: lines.map((x) => ({ id: x.id, qty: x.qty, title: x.r.title, price: x.r.price })), total, deposit, test: !(await shopOpen(env)) };
+  const r = await env.DB.prepare('INSERT INTO shop_reqs (kind, data, created_at) VALUES (?,?,?) RETURNING id').bind(course ? 'course' : 'shop', JSON.stringify(data), now()).first();
+  const chat = await kvGet(env, 'operator_chat');
+  if (chat) {
+    const L = [course ? `🎓 <b>Запись на курс #${r.id}</b>` : `🛒 <b>Заявка из магазина #${r.id}</b>`, data.test ? '<i>(тест: магазин пока виден только операторам)</i>' : ''];
+    for (const x of lines) L.push(`• ${esc(x.r.title)} × ${x.qty} — ${x.r.price ?? '?'} AZN${x.r.kind === 'course' && x.r.days ? ` (${x.r.days} дн.)` : ''}`);
+    L.push(`<b>Итого: ${Math.round(total * 100) / 100} AZN</b>${deposit ? ` + залог за принтер ${deposit} AZN (вернём после курса)` : ''}`);
+    if (course) L.push(`Ребёнок: ${esc(data.child || '—')}${data.age ? `, ${esc(data.age)} лет` : ''}`, `Начало: ${esc(data.start || 'как договоримся')}`);
+    L.push(`Клиент: ${esc(name)}, <code>${esc(phone)}</code>${data.contact ? `, ${esc(data.contact)}` : ''}`);
+    if (course) { if (data.addr) L.push(`Привезти принтер: ${esc(data.addr)}`); }
+    else if (data.deliv || data.addr) L.push(`Получение: ${esc(data.deliv === 'pickup' ? 'самовывоз' : 'доставка')}${data.addr ? ` — ${esc(data.addr)}` : ''}`);
+    if (data.note) L.push(`Комментарий: ${esc(data.note)}`);
+    await tg(env, 'sendMessage', { chat_id: Number(chat), text: L.filter(Boolean).join('\n'), parse_mode: 'HTML' });
+  }
+  return json({ ok: true, id: r.id });
+}
+async function opShop(env, req, url, p) {
+  if (p === '/api/op/shop/open' && req.method === 'POST') { const b = await req.json().catch(() => ({})); await kvSet(env, 'shop_open', b.open ? '1' : '0'); return json({ ok: true, open: !!b.open }); }
+  let m = p.match(/^\/api\/op\/shop\/item(?:\/(\d+))?$/);
+  if (m && req.method === 'POST') {
+    const b = await req.json().catch(() => null); if (!b || typeof b !== 'object') return json({ error: 'bad_json' }, 400);
+    const kind = b.kind === 'course' ? 'course' : 'item', title = clip(b.title, 120); if (!title) return json({ error: 'need_title' }, 400);
+    const num = (v) => (v === '' || v == null || !Number.isFinite(+v) ? null : Math.max(0, +v));
+    const vals = [kind, kind === 'course' ? 'course' : SHOP_CATS.includes(b.cat) ? b.cat : 'goods', title, clip(b.descr, 1500), num(b.price), num(b.deposit), num(b.days), num(b.stock), b.visible === false ? 0 : 1, Math.round(+b.sort || 0), now()];
+    if (m[1]) { await env.DB.prepare('UPDATE shop_items SET kind=?, cat=?, title=?, descr=?, price=?, deposit=?, days=?, stock=?, visible=?, sort=?, updated_at=? WHERE id=?').bind(...vals, +m[1]).run(); return json({ ok: true, id: +m[1] }); }
+    const r = await env.DB.prepare('INSERT INTO shop_items (kind, cat, title, descr, price, deposit, days, stock, visible, sort, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?) RETURNING id').bind(...vals).first();
+    return json({ ok: true, id: r.id });
+  }
+  if (m && m[1] && req.method === 'DELETE') { await env.DB.prepare('DELETE FROM shop_items WHERE id=?').bind(+m[1]).run(); return json({ ok: true }); }
+  m = p.match(/^\/api\/op\/shop\/photo\/(\d+)$/);
+  if (m && req.method === 'POST') {
+    const buf = await req.arrayBuffer();
+    if (buf.byteLength > 900000) return json({ error: 'too_big' }, 413);
+    if (!['jpg', 'png', 'webp'].includes(sniffFile(buf, 'photo'))) return json({ error: 'bad_type' }, 400);
+    await env.DB.prepare('UPDATE shop_items SET photo=?, photo_v=? WHERE id=?').bind(buf, now(), +m[1]).run();
+    return json({ ok: true });
+  }
+  if (p === '/api/op/shop/reqs') return json({ reqs: (await env.DB.prepare('SELECT id, kind, data, created_at FROM shop_reqs ORDER BY id DESC LIMIT 30').all()).results.map((r) => ({ ...r, data: JSON.parse(r.data) })) });
+  return json({ error: 'not_found' }, 404);
+}
 async function opApi(env, req, url, origin, p) {
   const who = await opAuth(env, req, url);
   if (!who) return json({ error: 'login' }, 401);
@@ -2033,6 +2111,7 @@ async function opApi(env, req, url, origin, p) {
     return json({ ok: true, cfg: JSON.parse((await kvGet(env, 'costcfg')) || 'null') });
   }
   if (p === '/api/op/create' && req.method === 'POST') return opCreateOrder(env, req, origin, who);
+  if (p.startsWith('/api/op/shop/')) return opShop(env, req, url, p);
   let m = p.match(/^\/api\/op\/(file|receipt|photo)\/(S3D-\d+)(?:\/(\d))?$/);
   if (m) { // download through the bot (Telegram lets bots fetch files up to 20 MB)
     const o = await getOrder(env, m[2]); if (!o) return json({ error: 'not_found' }, 404);
@@ -2140,6 +2219,8 @@ export default {
       if (p === '/api/free') { if (req.method === 'POST') return freeApply(env, req, origin); return freeInfo(env); }
       if (seenOrigin !== origin){ seenOrigin = origin; ctx.waitUntil(kvSet(env, 'origin', origin)); }
       if (p === '/api/live') return liveList(env, req, url);
+      if (p === '/api/shop') return req.method === 'POST' ? shopRequest(env, req, url) : shopList(env, req, url);
+      { const sp = p.match(/^\/api\/shop\/photo\/(\d+)$/); if (sp) return shopPhoto(env, +sp[1]); }
       if (p === '/api/tl/week') return tlWeek(env);
       if (p === '/api/eta') return etaInfo(env);
       let tlm = p.match(/^\/api\/tl\/(\d+)\/(video|poster)$/);
