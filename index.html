@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com 'sha256-9a9Iek3CBswFk6w8Le8wrVJPU8x7ahOIy+7Max4S2P0=' 'sha256-0lbwhUR3aspXmCN/usCeaKXpUDvSzN7bkyDw//5CKI4='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com 'sha256-9a9Iek3CBswFk6w8Le8wrVJPU8x7ahOIy+7Max4S2P0=' 'sha256-OdPc89OHpJv7N0DOsfXUsTbbr89O5kTIxccDLHl0zrk='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
 <script>/* old copies of the site (GitHub Pages, workers.dev) open the real one */ if (/github\.io$|workers\.dev$/i.test(location.hostname)) location.replace("https://start3d.az/" + location.hash);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -1704,7 +1704,14 @@ const isOpView = o => !!OPTOK && (o.opView || !o.mine || /^(ops|live)$/.test(FRO
 const VMIME = 'video/mp4; codecs="avc1.4D401F"';
 // Operators watch close to real time (small buffer, jump to the newest picture); clients keep a few seconds of cushion.
 const VFAST = () => !!(OPTOK || camTok);
-const VLIVE = () => VFAST() ? { start: 1.5, lag: 3, keep: 0.8, segs: 2, poll: 1000 } : { start: 4, lag: 12, keep: 4, segs: 5, poll: 2500 };
+// target = how far behind "now" playback is kept. Instead of jumping, playback runs 8% faster or 5% slower until it is
+// back on target (invisible to the eye), so a late piece no longer makes the picture freeze or skip.
+const VLIVE = () => VFAST() ? { start: 2.5, target: 2.5, segs: 3, poll: 1000 } : { start: 5, target: 5, segs: 6, poll: 2000 };
+function vSteer(v, b){
+  const L = VLIVE(), lag = b.end(b.length - 1) - v.currentTime;
+  if (lag > L.target + 8) { v.currentTime = b.end(b.length - 1) - L.target; v.playbackRate = 1; } // far behind (tab was hidden): jump
+  else v.playbackRate = lag > L.target + .6 ? 1.08 : lag < L.target - .8 ? .95 : 1;
+}
 const VP = { key:'', pid:'', qs:'', ms:null, sb:null, next:-1, sess:null, queue:[], busy:false, listAt:0, started:false, native:false, url:null };
 function vpReset(){
   const v = document.getElementById('cam-v');
@@ -1739,8 +1746,8 @@ async function vpPump(){
   const b = v.buffered;
   if (b.length){
     const L = VLIVE(), end = b.end(b.length - 1);
-    if (!VP.started && end - b.start(0) >= L.start){ VP.started = true; v.currentTime = Math.max(b.start(0) + .1, end - L.keep); v.hidden = false; v.play().catch(() => {}); }
-    else if (VP.started && end - v.currentTime > L.lag) v.currentTime = end - L.keep; // fell behind: jump to now
+    if (!VP.started && end - b.start(0) >= L.start){ VP.started = true; v.currentTime = Math.max(b.start(0) + .1, end - L.target); v.hidden = false; v.play().catch(() => {}); }
+    else if (VP.started) vSteer(v, b);
     if (VP.started && v.currentTime - b.start(0) > 40 && !VP.sb.updating) setTimeout(() => { try { if (!VP.sb.updating) VP.sb.remove(0, v.currentTime - 20); } catch(e){} }, 0);
     if (VP.started && v.paused && !v.ended) v.play().catch(() => {});
   }
@@ -1770,8 +1777,8 @@ function makeVPlayer(v, pid, qs){
     const b = v.buffered;
     if (b.length){
       const L = VLIVE(), end = b.end(b.length - 1);
-      if (!P.started && end - b.start(0) >= L.start){ P.started = true; v.currentTime = Math.max(b.start(0) + .1, end - L.keep); v.hidden = false; v.play().catch(() => {}); }
-      else if (P.started && end - v.currentTime > L.lag) v.currentTime = end - L.keep;
+      if (!P.started && end - b.start(0) >= L.start){ P.started = true; v.currentTime = Math.max(b.start(0) + .1, end - L.target); v.hidden = false; v.play().catch(() => {}); }
+      else if (P.started) vSteer(v, b);
       if (P.started && v.currentTime - b.start(0) > 40) setTimeout(() => { try { if (!P.sb.updating) P.sb.remove(0, v.currentTime - 20); } catch(e){} }, 0);
       if (P.started && v.paused) v.play().catch(() => {});
     }

@@ -303,10 +303,10 @@ function videoStreamer(p) {
     dir = path.join(os.tmpdir(), `start3d-video-${p.id}-${sess}`); fs.mkdirSync(dir, { recursive: true });
     const args = ['-loglevel', 'error', '-fflags', 'nobuffer', ...videoInput(p.video), '-an',
       // rotate if needed, then fit the long side into videoWidth (portrait keeps the same pixel budget)
-      '-vf', [rotFilter(p), `scale='if(gte(iw,ih),min(${p.videoWidth || 1280},iw),-2)':'if(gte(iw,ih),-2,min(${p.videoWidth || 1280},ih))'`, `fps=${p.videoFps || 15}`].filter(Boolean).join(','),
+      '-vf', [rotFilter(p), `scale='if(gte(iw,ih),min(${p.videoWidth || 1280},iw),-2)':'if(gte(iw,ih),-2,min(${p.videoWidth || 1280},ih))'`, `fps=${p.videoFps || 20}`].filter(Boolean).join(','),
       '-c:v', 'libx264', '-preset', 'veryfast', '-tune', 'zerolatency', '-profile:v', 'main', '-level', '3.1', '-pix_fmt', 'yuv420p',
       '-b:v', `${p.videoKbps || 1000}k`, '-maxrate', `${Math.round((p.videoKbps || 1000) * 1.4)}k`, '-bufsize', `${Math.round((p.videoKbps || 1000) * 2.8)}k`,
-      '-g', String(p.videoFps || 15), '-keyint_min', String(p.videoFps || 15), '-sc_threshold', '0', // a key frame every second
+      '-g', String(p.videoFps || 20), '-keyint_min', String(p.videoFps || 20), '-sc_threshold', '0', // a key frame every second
       '-f', 'hls', '-hls_time', '1', '-hls_list_size', '20', '-hls_segment_type', 'fmp4', '-hls_fmp4_init_filename', 'init.mp4', // 1-second pieces: close to real time
       '-hls_segment_filename', path.join(dir, 's%06d.m4s'), path.join(dir, 'live.m3u8'),
       // second output from the same connection: a still every 2 s for the site and timelapse
