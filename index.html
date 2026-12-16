@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com 'sha256-9a9Iek3CBswFk6w8Le8wrVJPU8x7ahOIy+7Max4S2P0=' 'sha256-OdPc89OHpJv7N0DOsfXUsTbbr89O5kTIxccDLHl0zrk='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com 'sha256-9a9Iek3CBswFk6w8Le8wrVJPU8x7ahOIy+7Max4S2P0=' 'sha256-D5TJrnsiL0Nx2fosp9ucRSHl5dBLcrFSjbSUZzp8mAY='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
 <script>/* old copies of the site (GitHub Pages, workers.dev) open the real one */ if (/github\.io$|workers\.dev$/i.test(location.hostname)) location.replace("https://start3d.az/" + location.hash);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -1741,7 +1741,7 @@ async function vpPump(){
     if (seg.sess !== VP.sess){ const init = await vpFetch(`/api/cam/${pid}/vinit/${seg.sess}?${qs}`); VP.sess = seg.sess; VP.busy = false; VP.sb.appendBuffer(init); return; }
     const data = await vpFetch(`/api/cam/${pid}/vseg/${seg.n}?${qs}`);
     VP.queue.shift(); VP.busy = false; VP.sb.appendBuffer(data);
-  } catch(e){ VP.queue.shift(); VP.busy = false; setTimeout(vpPump, 500); return; }
+  } catch(e){ if (++seg.tries > 2) VP.queue.shift(); VP.busy = false; setTimeout(vpPump, 500); return; } // retry a failed piece twice before skipping it
   // start once a few seconds are buffered; keep the buffer small
   const b = v.buffered;
   if (b.length){
@@ -1759,7 +1759,7 @@ async function vpList(){
     VP.wait = j.wait || 0; VP.on = !!j.on;
     let segs = j.segs || [];
     if (VP.next < 0) segs = segs.slice(-VLIVE().segs); // start near the newest picture
-    for (const x of segs){ VP.queue.push(x); VP.next = Math.max(VP.next, x.n); }
+    for (const x of segs){ x.tries = 0; VP.queue.push(x); VP.next = Math.max(VP.next, x.n); }
     vpPump();
   } catch(e){}
 }
@@ -1773,7 +1773,7 @@ function makeVPlayer(v, pid, qs){
     try {
       if (seg.sess !== P.sess){ const init = await vpFetch(`/api/cam/${pid}/vinit/${seg.sess}?${qs}`); P.sess = seg.sess; P.busy = false; P.sb.appendBuffer(init); return; }
       const data = await vpFetch(`/api/cam/${pid}/vseg/${seg.n}?${qs}`); P.queue.shift(); P.busy = false; P.sb.appendBuffer(data);
-    } catch(e){ P.queue.shift(); P.busy = false; setTimeout(pump, 500); return; }
+    } catch(e){ if (++seg.tries > 2) P.queue.shift(); P.busy = false; setTimeout(pump, 500); return; }
     const b = v.buffered;
     if (b.length){
       const L = VLIVE(), end = b.end(b.length - 1);
@@ -1788,7 +1788,7 @@ function makeVPlayer(v, pid, qs){
     try {
       const j = await api(`/api/cam/${pid}/vlist?${qs}since=${Math.max(0, P.next)}`); if (j.segs && j.segs.length && !OPTOK) hitSend(true);
       let segs = j.segs || []; if (P.next < 0) segs = segs.slice(-VLIVE().segs);
-      for (const x of segs){ P.queue.push(x); P.next = Math.max(P.next, x.n); }
+      for (const x of segs){ x.tries = 0; P.queue.push(x); P.next = Math.max(P.next, x.n); }
       pump();
     } catch(e){}
   };

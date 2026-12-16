@@ -262,17 +262,25 @@ function videoStreamer(p) {
   const pump = async () => {
     if (busy || !queue.length) return;
     busy = true;
-    // fell behind (slow internet): skip old pieces so viewers stay close to real time
-    while (queue.filter((x) => x.kind === 'vseg').length > 6) { const i = queue.findIndex((x) => x.kind === 'vseg'); fs.rmSync(queue[i].file, { force: true }); queue.splice(i, 1); }
+    // badly behind (internet down for half a minute): skip the oldest pieces
+    while (queue.filter((x) => x.kind === 'vseg').length > 30) { const i = queue.findIndex((x) => x.kind === 'vseg'); fs.rmSync(queue[i].file, { force: true }); queue.splice(i, 1); }
     const it = queue[0];
     if (!fs.existsSync(it.file)) { queue.shift(); busy = false; return pump(); } // the piece is gone (ffmpeg restarted): skip it
+    // pieces waiting in a row are joined and sent in ONE request (fMP4 fragments join end to end): a slow request no
+    // longer makes the queue grow, and nothing is cut out of the video
+    const batch = [it];
+    if (it.kind === 'vseg') for (let i = 1; i < queue.length && batch.length < 6; i++) { const x = queue[i]; if (x.kind !== 'vseg' || x.sess !== it.sess || !fs.existsSync(x.file)) break; batch.push(x); }
+    const t0 = Date.now();
     try {
-      const data = fs.readFileSync(it.file);
-      await post(`/api/bridge/${it.kind}/${p.id}?sess=${it.sess}${it.dur ? '&dur=' + it.dur : ''}`, data, 'application/octet-stream');
-      queue.shift(); if (it.kind === 'vseg') fs.rmSync(it.file, { force: true });
+      const data = Buffer.concat(batch.map((x) => fs.readFileSync(x.file)));
+      const dur = it.kind === 'vseg' ? batch.reduce((s2, x) => s2 + +x.dur, 0).toFixed(3) : '';
+      await post(`/api/bridge/${it.kind}/${p.id}?sess=${it.sess}${dur ? '&dur=' + dur : ''}`, data, 'application/octet-stream');
+      queue.splice(0, batch.length); if (it.kind === 'vseg') batch.forEach((x) => fs.rmSync(x.file, { force: true }));
+      const ms = Date.now() - t0;
+      if (queue.length > 4 && Date.now() - (pump.warnAt || 0) > 60000) { pump.warnAt = Date.now(); log(p.id, `видео: отправка не успевает — в очереди ${queue.length} с, один запрос ${ms} мс`); }
     } catch (e) {
-      if (/409/.test(e.message)) { queue.shift(); if (it.kind === 'vseg') fs.rmSync(it.file, { force: true }); } // the server keeps a newer recording: drop this one
-      else { log(p.id, 'видео: не отправил кусок:', e.message); if (queue.length > 15) queue.splice(1, 1); await new Promise((r) => setTimeout(r, 2000)); }
+      if (/409/.test(e.message)) { queue.splice(0, batch.length); if (it.kind === 'vseg') batch.forEach((x) => fs.rmSync(x.file, { force: true })); } // the server keeps a newer recording: drop this one
+      else { log(p.id, 'видео: не отправил кусок:', e.message); await new Promise((r) => setTimeout(r, 2000)); }
     }
     busy = false; pump();
   };
