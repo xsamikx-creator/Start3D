@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com 'sha256-9a9Iek3CBswFk6w8Le8wrVJPU8x7ahOIy+7Max4S2P0=' 'sha256-iwOXHxmMhJ3yTiLI3/EcDsIMKlz5SIOHSp9Pnl4Yzp0='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com 'sha256-9a9Iek3CBswFk6w8Le8wrVJPU8x7ahOIy+7Max4S2P0=' 'sha256-0lbwhUR3aspXmCN/usCeaKXpUDvSzN7bkyDw//5CKI4='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
 <script>/* old copies of the site (GitHub Pages, workers.dev) open the real one */ if (/github\.io$|workers\.dev$/i.test(location.hostname)) location.replace("https://start3d.az/" + location.hash);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -942,7 +942,7 @@ html .lang-pr .langs button[aria-pressed="true"]{background:rgba(255,255,255,.08
 <section id="view-track" hidden>
   <div class="page-head">
     <div><p class="label" id="t-sub"></p><h1 id="t-title"></h1><div class="row" id="t-badges" style="margin-top:8px;gap:6px"></div></div>
-    <div class="row"><button type="button" id="t-copy" class="btn-sm" data-i="copy_link"></button><a class="btn btn-sm btn-ghost" href="#orders" data-i="back"></a></div>
+    <div class="row"><button type="button" id="t-copy" class="btn-sm" data-i="copy_link"></button><a class="btn btn-sm btn-ghost" href="#orders" id="t-backlink" data-i="back"></a></div>
   </div>
   <div class="tg-top" id="t-tgtop" hidden></div>
   <div class="track" id="track"></div>
@@ -1699,6 +1699,8 @@ async function playerLoad(pid, o, c){
 /* ---------- real video player (IP camera) ----------
    Chrome/Android/desktop Safari: Media Source Extensions fed with the delayed fMP4 segments.
    iPhone (no MSE): the native player with the server's HLS playlist. */
+let FROM = '';
+const isOpView = o => !!OPTOK && (o.opView || !o.mine || /^(ops|live)$/.test(FROM)); // an operator looking at a client's order
 const VMIME = 'video/mp4; codecs="avc1.4D401F"';
 // Operators watch close to real time (small buffer, jump to the newest picture); clients keep a few seconds of cushion.
 const VFAST = () => !!(OPTOK || camTok);
@@ -2810,7 +2812,7 @@ function renderTrack(){
     ph.innerHTML = `<div class="cardbox"><span class="label">${t('photos_h')}</span><div class="photos">${pics}</div>
       ${o.accept === 'ok' ? `<span class="ok">${t('accepted')}</span>` : o.accept === 'issue' ? `<span class="note">${t('issue_sent')}: “${esc(o.issueText)}”</span>` : o.accept === 'reprint' ? `<span class="note">${t('reprint_q')}</span>` : ''}
       ${o.answer ? `<p class="msg" style="margin:0"><b>${t('op_answer')}:</b> ${esc(o.answer)}</p>` : ''}
-      ${o.accept || (OPTOK && (o.opView || !o.mine)) ? '' : o.status === 'ready' ? `<div class="row"><button type="button" class="btn-primary btn-sm" id="acc-ok">${t('accept')}</button><button type="button" class="btn-sm" id="acc-q">${t('question')}</button></div>
+      ${o.accept || isOpView(o) ? '' : o.status === 'ready' ? `<div class="row"><button type="button" class="btn-primary btn-sm" id="acc-ok">${t('accept')}</button><button type="button" class="btn-sm" id="acc-q">${t('question')}</button></div>
         <div class="field" id="acc-box" hidden><textarea id="acc-text" placeholder="${t('q_ph')}"></textarea><button type="button" class="btn-sm" id="acc-send">${t('send')}</button></div>` : ''}</div>`;
     requestAnimationFrame(() => ph.querySelectorAll('[data-photo]').forEach(cv => drawPhoto(cv, o, +cv.dataset.photo)));
     if ($('acc-ok')){
@@ -2822,7 +2824,7 @@ function renderTrack(){
   } else ph.innerHTML = '';
   // payment
   const pay = $('t-pay');
-  if (owner && !(OPTOK && (o.opView || !o.mine)) && (o.status === 'pay' || o.status === 'paycheck')){
+  if (owner && !isOpView(o) && (o.status === 'pay' || o.status === 'paycheck')){
     pay.innerHTML = `<div class="cardbox"><p class="label">${t('card_t')}</p>
       <div class="cardnum" style="white-space:pre-line">${o.server ? esc(o.card || t('card_wait')) : '4169 •••• •••• 0000'} ${o.server && !o.card ? '' : `<button type="button" class="btn-sm" id="copy-card">${t('copy')}</button>`}</div>
       <dl class="specs">${o.server ? '' : `<dt>${t('card_holder')}</dt><dd>START3D (${t('sample_word')})</dd>`}<dt>${t('card_amount')}</dt><dd>${azn(Math.round((o.price||0)*dep))}</dd><dt>${t('col_order')}</dt><dd>${o.id}</dd></dl>
@@ -2840,11 +2842,13 @@ function renderTrack(){
   } else pay.innerHTML = '';
   // notifications feed
   const tg = o.ch === 'tg';
-  const opv = !!OPTOK && (o.opView || !o.mine), tgTop = owner && tg && !o.tgLinked && o.server && !opv;
+  const fromOps = /^(ops|live)$/.test(FROM), opv = isOpView(o), tgTop = owner && tg && !o.tgLinked && o.server && !opv;
   $('t-tgtop').hidden = !tgTop && !opv;
+  $('t-backlink').href = opv ? '#' + (fromOps ? FROM : 'ops') : '#orders'; $('t-backlink').textContent = opv ? '← Панель' : t('back');
   if (opv){ // the operator sees the client's page, but the Telegram link is only for the client
     $('t-tgtop').innerHTML = `<div><b>👀 Вы смотрите как оператор</b><p>${o.tgLinked ? 'Клиент уже подключил Telegram к этому заказу.' : 'Чтобы клиент получал статусы в Telegram, отправьте ему эту ссылку — он нажмёт и подключит заказ к себе.'}</p></div><div class="row"><button type="button" class="btn" id="op-copy">🔗 Ссылка для клиента</button><a class="btn" href="#ops">← Панель</a></div>`;
     $('op-copy').onclick = () => copyText(`${location.origin}/#track-${o.id}-${o.code}`);
+    $('t-tgtop').querySelector('a[href="#ops"]').href = '#' + (fromOps ? FROM : 'ops');
   } else if (tgTop) $('t-tgtop').innerHTML = `<div><b>📲 ${t('tg_h')}</b><p>${t('tg_p')}</p></div><a class="btn" href="https://t.me/${BOT()}?start=${o.id}${o.code ? '_' + o.code : ''}" target="_blank" rel="noopener">${t('tg_open')}</a>`;
   const tgCard = owner && tg && !o.tgLinked && !o.server && !opv ? `<div class="cardbox" style="border-color:var(--info)"><span class="label">${t('tg_h')}</span><p>${t('tg_p')}</p>
     <div class="row"><a class="btn btn-sm btn-primary" href="https://t.me/${BOT()}?start=${o.id}${o.code ? '_' + o.code : ''}" target="_blank" rel="noopener">${t('tg_open')}</a>${o.server ? '' : `<button type="button" class="btn-sm" id="tg-demo">${t('tg_demo')}</button>`}</div>
@@ -3787,6 +3791,8 @@ function frame(now){
   requestAnimationFrame(frame);
 }
 
+// where the visitor came from: an order opened from the operator panel or the live page goes back there
+window.addEventListener('hashchange', e => { const w = ((e.oldURL || '').split('#')[1] || '').match(/^[a-z]+/); const now = (location.hash.slice(1).match(/^[a-z]+/) || [''])[0]; if (w && w[0] !== now) FROM = w[0]; });
 window.addEventListener('hashchange', show);
 { const sc = () => document.documentElement.classList.toggle('scrolled', scrollY > 4); addEventListener('scroll', sc, {passive:true}); sc(); }
 if (TG){
