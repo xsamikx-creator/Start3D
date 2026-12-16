@@ -584,7 +584,17 @@ async function bridgeVSeg(env, req, url, pid) {
   const sess = Math.round(+url.searchParams.get('sess')), dur = Math.max(.1, Math.min(20, +url.searchParams.get('dur') || 4));
   const buf = await req.arrayBuffer();
   if (!Number.isFinite(sess) || buf.byteLength < 8 || buf.byteLength > 1900000) return json({ error: 'bad_seg' }, 400);
-  const last = await env.DB.prepare('SELECT n, sess, disc FROM vid_seg WHERE pid=? ORDER BY n DESC LIMIT 1').bind(pid).first();
+  const last = await env.DB.prepare('SELECT n, sess, disc, at FROM vid_seg WHERE pid=? ORDER BY n DESC LIMIT 1').bind(pid).first();
+  // pieces from an OLDER recording while a newer one is live = two bridges (or a stuck ffmpeg) sending the same camera.
+  // Mixing them made the picture jump between now and a few seconds ago: keep only the newest recording.
+  if (last && sess < last.sess && now() - last.at < 20000) {
+    if (now() - Number(await kvGet(env, 'twobridges:' + pid) || 0) > 3600000) { // at most once an hour
+      await kvSet(env, 'twobridges:' + pid, now());
+      const adm = await adminId(env);
+      if (adm) await tg(env, 'sendMessage', { chat_id: Number(adm), text: `⚠️ Камеру ${pid} присылают сразу две записи — похоже, на ноутбуке запущено два моста (например, старая копия из OneDrive и новая из C:\\start3D). Закройте все окна моста и запустите один.` });
+    }
+    return json({ error: 'old_sess' }, 409);
+  }
   const n = Number(await kvGet(env, 'vseq:' + pid) || 0) + 1;
   let disc = Number(await kvGet(env, 'vdisc:' + pid) || 0);
   if (last && last.sess !== sess) { disc++; await kvSet(env, 'vdisc:' + pid, disc); }
@@ -752,9 +762,10 @@ async function camVSeg(env, url, pid, n) {
 // HLS playlist for Safari / iPhone (native player); same delayed segments.
 async function camM3u8(env, url, pid) {
   const a = await camAccess(env, url, pid); if (a.deny) return a.deny;
-  const segs = (await visibleSegs(env, pid, 0, a.preview)).results.slice(-3); // iPhone starts near the live edge
+  // ~12 s of 1-second pieces: a window shorter than the playlist refresh made iPhones jump back to old pictures
+  const segs = (await visibleSegs(env, pid, 0, a.preview)).results.slice(-12);
   const sp = url.searchParams, q = sp.get('tok') ? `?tok=${encodeURIComponent(sp.get('tok'))}` : sp.get('order') ? `?order=${encodeURIComponent(sp.get('order'))}&code=${encodeURIComponent(sp.get('code') || '')}` : '';
-  const out = ['#EXTM3U', '#EXT-X-VERSION:7', `#EXT-X-TARGETDURATION:${Math.ceil(Math.max(4, ...segs.map((x) => x.dur)))}`, `#EXT-X-MEDIA-SEQUENCE:${segs[0]?.n || 0}`, `#EXT-X-DISCONTINUITY-SEQUENCE:${segs[0]?.disc || 0}`];
+  const out = ['#EXTM3U', '#EXT-X-VERSION:7', `#EXT-X-TARGETDURATION:${Math.ceil(Math.max(1, ...segs.map((x) => x.dur)))}`, '#EXT-X-START:TIME-OFFSET=-3', `#EXT-X-MEDIA-SEQUENCE:${segs[0]?.n || 0}`, `#EXT-X-DISCONTINUITY-SEQUENCE:${segs[0]?.disc || 0}`];
   let sess = null;
   for (const x of segs) {
     if (x.sess !== sess) { if (sess !== null) out.push('#EXT-X-DISCONTINUITY'); out.push(`#EXT-X-MAP:URI="/api/cam/${pid}/vinit/${x.sess}${q}"`); sess = x.sess; }

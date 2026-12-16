@@ -270,7 +270,10 @@ function videoStreamer(p) {
       const data = fs.readFileSync(it.file);
       await post(`/api/bridge/${it.kind}/${p.id}?sess=${it.sess}${it.dur ? '&dur=' + it.dur : ''}`, data, 'application/octet-stream');
       queue.shift(); if (it.kind === 'vseg') fs.rmSync(it.file, { force: true });
-    } catch (e) { log(p.id, 'видео: не отправил кусок:', e.message); if (queue.length > 15) queue.splice(1, 1); await new Promise((r) => setTimeout(r, 2000)); }
+    } catch (e) {
+      if (/409/.test(e.message)) { queue.shift(); if (it.kind === 'vseg') fs.rmSync(it.file, { force: true }); } // the server keeps a newer recording: drop this one
+      else { log(p.id, 'видео: не отправил кусок:', e.message); if (queue.length > 15) queue.splice(1, 1); await new Promise((r) => setTimeout(r, 2000)); }
+    }
     busy = false; pump();
   };
   const scan = () => {
