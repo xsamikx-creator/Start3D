@@ -455,14 +455,22 @@ function crealityStatus(p) {
 // Bambu printers announce themselves on the local network (SSDP on UDP 2021) with their serial number and IP,
 // the same way Bambu Studio finds them. When a printer shows up with a new IP, the bridge saves it to config.json and restarts.
 function watchPrinterIps() {
-  const bambu = (cfg.printers || []).filter((p) => p.type === 'bambu' && p.serial);
+  const bambu = (cfg.printers || []).filter((p) => p.type === 'bambu' && (p.serial || p.ip));
   if (!bambu.length) return;
   const sock = dgram.createSocket({ type: 'udp4', reuseAddr: true });
   sock.on('error', (e) => log('сеть', 'поиск принтеров недоступен:', e.message));
   sock.on('message', (msg, rinfo) => {
     const t = msg.toString();
     const usn = (t.match(/^USN:\s*(\S+)/im) || [])[1], loc = (t.match(/^Location:\s*([\d.]+)/im) || [])[1] || rinfo.address;
-    const p = bambu.find((x) => x.serial === usn);
+    // a new printer with only IP + access code: its serial number comes from its own announcement
+    const nos = bambu.find((x) => !x.serial && x.ip && x.ip === loc && usn);
+    if (nos) {
+      log(nos.id, `нашёл серийный номер принтера (${usn}) — сохраняю в config.json и перезапускаю мост`);
+      try { const c = JSON.parse(fs.readFileSync(cfgPath, 'utf8').replace(/^\uFEFF/, '')); const q = c.printers.find((x) => x.id === nos.id); q.serial = usn; fs.writeFileSync(cfgPath, JSON.stringify(c, null, 2) + '\n'); }
+      catch (e) { log(nos.id, 'не смог записать config.json:', e.message); return; }
+      setTimeout(() => process.exit(0), 500); return;
+    }
+    const p = bambu.find((x) => x.serial && x.serial === usn);
     if (!p || !loc || loc === p.ip) return;
     log(p.id, `принтер теперь по адресу ${loc} (был ${p.ip}) — сохраняю в config.json и перезапускаю мост`);
     try {
@@ -823,6 +831,7 @@ pollBusy(); setInterval(pollBusy, 3000); // often, so an operator opening the ca
 for (const p of cfg.printers || []) {
   if (!p.id || (!p.ip && !p.video)) continue;
   log(p.id, [p.ip && `${p.type || 'bambu'} ${p.ip}`, p.video && 'видеокамера'].filter(Boolean).join(' + '));
+  if (p.ip && p.type === 'bambu' && !p.serial) { log(p.id, 'жду, пока принтер назовёт свой серийный номер (до минуты)…'); continue; }
   if (p.ip && p.type === 'bambu') bambuStatus(p);
   if (p.ip && p.type === 'creality') crealityStatus(p);
   if (p.video) videoStreamer(p);
