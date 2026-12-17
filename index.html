@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com 'sha256-9a9Iek3CBswFk6w8Le8wrVJPU8x7ahOIy+7Max4S2P0=' 'sha256-ytXI+iGdulfZHvf2G+YMTSATXMlyxQcZYI4NLsezLBo='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com 'sha256-9a9Iek3CBswFk6w8Le8wrVJPU8x7ahOIy+7Max4S2P0=' 'sha256-5yRT1i/2XRDghw4riJxpb+y0Bcug8n5J5AKMeIcP8hU='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
 <script>/* old copies of the site (GitHub Pages, workers.dev) open the real one */ if (/github\.io$|workers\.dev$/i.test(location.hostname)) location.replace("https://start3d.az/" + location.hash);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -177,7 +177,8 @@ dl.specs dt{color:var(--muted)} dl.specs dd{margin:0;font-family:var(--f-mono);t
 .shop-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr));gap:14px}
 .shop-card{display:grid;grid-template-rows:auto 1fr auto;gap:10px;padding:12px}
 .shop-card .ph{aspect-ratio:4/3;border-radius:10px;background:var(--bg);display:grid;place-items:center;font-size:42px;overflow:hidden}
-.shop-card .ph img{width:100%;height:100%;object-fit:cover}
+.shop-card .ph img{width:100%;height:100%;object-fit:contain}
+.shop-card .ph:not(.empty){background:#fff;padding:8px}
 .shop-card .ph.empty{aspect-ratio:auto;height:96px}
 .shop-card h3{font-size:16px;margin:0 0 4px}.shop-card p{margin:0;color:var(--muted);font-size:13.5px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .shop-card .buy{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
@@ -191,7 +192,7 @@ dl.specs dt{color:var(--muted)} dl.specs dd{margin:0;font-family:var(--f-mono);t
 .learn-steps b{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--accent);color:var(--accent-ink);font-weight:800}
 .learn-steps h3{margin:10px 0 4px;font-size:17px}.learn-steps p{margin:0;color:var(--muted)}
 .shop-ops{display:grid;gap:12px}.shop-ops .it{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
-.shop-ops .it img{width:48px;height:48px;border-radius:8px;object-fit:cover}
+.shop-ops .it img{width:48px;height:48px;border-radius:8px;object-fit:contain;background:#fff}
 .shop-ops form{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr))}
 .shop-ops form label{display:grid;gap:4px;font-size:13px;color:var(--muted)}.shop-ops form .wide{grid-column:1/-1}
 .site-chips a{display:inline-flex;align-items:center;gap:7px;padding:6px 12px 6px 6px;border:1px solid var(--line);border-radius:999px;color:var(--ink);text-decoration:none;font-size:13.5px;font-weight:600;min-height:36px}
@@ -3589,7 +3590,7 @@ function shopEditForm(it){
 function shrinkImage(file, max){
   return new Promise((res, rej) => { const img = new Image(), url = URL.createObjectURL(file);
     img.onload = () => { const k = Math.min(1, max / Math.max(img.width, img.height)), cv = document.createElement('canvas'); cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k);
-      cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height); URL.revokeObjectURL(url); cv.toBlob(b => b ? res(b) : rej(new Error('photo')), 'image/jpeg', .84); };
+      const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.drawImage(img, 0, 0, cv.width, cv.height); /* transparent PNG → white, not black */ URL.revokeObjectURL(url); cv.toBlob(b => b ? res(b) : rej(new Error('photo')), 'image/jpeg', .84); };
     img.onerror = () => rej(new Error('photo')); img.src = url; });
 }
 
