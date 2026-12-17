@@ -41,6 +41,8 @@ const SCHEMA = [
   // shop and kids' courses: items filled in by operators in the panel; requests go to the operators' group
   `CREATE TABLE IF NOT EXISTS shop_items (id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, cat TEXT, title TEXT NOT NULL, descr TEXT,
     price REAL, deposit REAL, days INTEGER, stock INTEGER, visible INTEGER DEFAULT 1, sort INTEGER DEFAULT 0, photo BLOB, photo_v INTEGER DEFAULT 0, updated_at INTEGER)`,
+  // variants of one item (nozzle 0.2 / 0.4 / 0.8…): each with its own price, stock and photo
+  `CREATE TABLE IF NOT EXISTS shop_vars (id INTEGER PRIMARY KEY AUTOINCREMENT, item_id INTEGER NOT NULL, label TEXT NOT NULL, price REAL, stock INTEGER, photo BLOB, photo_v INTEGER DEFAULT 0, sort INTEGER DEFAULT 0)`,
   `CREATE TABLE IF NOT EXISTS shop_reqs (id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT, data TEXT, created_at INTEGER)`,
 ];
 // Rate limits for what visitors can send (orders, files, applications): per IP address and time window.
@@ -2037,10 +2039,12 @@ async function shopList(env, req, url) {
   const op = req.headers.get('x-op') ? !!(await opAuth(env, req, url)) : false, open = await shopOpen(env);
   if (!open && !op) return json({ open: false, items: [] });
   const rs = await env.DB.prepare(`SELECT id, kind, cat, title, descr, price, deposit, days, stock, visible, sort, photo_v FROM shop_items ${op ? '' : 'WHERE visible=1'} ORDER BY sort, id`).all();
-  return json({ open, op, items: rs.results.map(shopRow) });
+  const vs = (await env.DB.prepare('SELECT id, item_id, label, price, stock, photo_v FROM shop_vars ORDER BY sort, id').all()).results;
+  return json({ open, op, items: rs.results.map((r) => ({ ...shopRow(r), vars: vs.filter((v) => v.item_id === r.id).map(varRow) })) });
 }
-async function shopPhoto(env, id) {
-  const r = await env.DB.prepare('SELECT photo FROM shop_items WHERE id=?').bind(id).first();
+const varRow = (v) => ({ id: v.id, label: v.label, price: v.price, stock: v.stock, photo: v.photo_v ? `/api/shop/vphoto/${v.id}?v=${v.photo_v}` : '' });
+async function shopPhoto(env, id, vr) {
+  const r = await env.DB.prepare(`SELECT photo FROM ${vr ? 'shop_vars' : 'shop_items'} WHERE id=?`).bind(id).first();
   if (!r || !r.photo) return new Response('none', { status: 404 });
   // D1 returns a BLOB as a plain array of numbers: it must become bytes, or the browser gets the text "255,216,…"
   const u = new Uint8Array(r.photo), type = u[0] === 0x89 ? 'image/png' : u[0] === 0x52 ? 'image/webp' : 'image/jpeg';
@@ -2054,15 +2058,22 @@ async function shopRequest(env, req, url) {
   const b = await req.json().catch(() => null); if (!b || typeof b !== 'object') return json({ error: 'bad_json' }, 400);
   const name = clip(b.name, 60), phone = clip(b.phone, 30);
   if (!name || normPhone(phone).length < 9) return json({ error: 'need_contact' }, 400);
-  const ids = (Array.isArray(b.items) ? b.items : []).slice(0, 30).map((x) => ({ id: Math.round(+x.id), qty: Math.max(1, Math.min(99, Math.round(+x.qty || 1))) })).filter((x) => x.id > 0);
+  const ids = (Array.isArray(b.items) ? b.items : []).slice(0, 30).map((x) => ({ id: Math.round(+x.id), v: Math.round(+x.v || 0), qty: Math.max(1, Math.min(99, Math.round(+x.qty || 1))) })).filter((x) => x.id > 0);
   if (!ids.length) return json({ error: 'empty' }, 400);
   const rows = (await env.DB.prepare(`SELECT id, kind, title, price, deposit, days, stock FROM shop_items WHERE visible=1 AND id IN (${ids.map(() => '?').join(',')})`).bind(...ids.map((x) => x.id)).all()).results;
-  const lines = ids.map((x) => ({ ...x, r: rows.find((r) => r.id === x.id) })).filter((x) => x.r);
+  const vars = (await env.DB.prepare(`SELECT id, item_id, label, price, stock FROM shop_vars WHERE item_id IN (${ids.map(() => '?').join(',')})`).bind(...ids.map((x) => x.id)).all()).results;
+  // an item with variants is bought as one variant: its own price, and a sold-out variant can't be ordered
+  const lines = ids.map((x) => {
+    const r0 = rows.find((r) => r.id === x.id); if (!r0) return null;
+    const vs = vars.filter((v) => v.item_id === x.id); if (!vs.length) return { ...x, r: r0 };
+    const v = vs.find((y) => y.id === x.v); if (!v || v.stock === 0) return null;
+    return { ...x, r: { ...r0, title: `${r0.title} — ${v.label}`, price: v.price ?? r0.price } };
+  }).filter(Boolean);
   if (!lines.length) return json({ error: 'empty' }, 400);
   const course = lines.some((x) => x.r.kind === 'course'), total = lines.reduce((s2, x) => s2 + (x.r.price || 0) * x.qty, 0);
   const deposit = lines.reduce((s2, x) => s2 + (x.r.kind === 'course' ? (x.r.deposit || 0) * x.qty : 0), 0);
   const data = { name, phone, contact: clip(b.contact, 60), note: clip(b.note, 500), deliv: clip(b.deliv, 20), addr: clip(b.addr, 200),
-    child: clip(b.child, 60), age: clip(b.age, 10), start: clip(b.start, 20), lines: lines.map((x) => ({ id: x.id, qty: x.qty, title: x.r.title, price: x.r.price })), total, deposit, test: !(await shopOpen(env)) };
+    child: clip(b.child, 60), age: clip(b.age, 10), start: clip(b.start, 20), lines: lines.map((x) => ({ id: x.id, v: x.v || undefined, qty: x.qty, title: x.r.title, price: x.r.price })), total, deposit, test: !(await shopOpen(env)) };
   const r = await env.DB.prepare('INSERT INTO shop_reqs (kind, data, created_at) VALUES (?,?,?) RETURNING id').bind(course ? 'course' : 'shop', JSON.stringify(data), now()).first();
   const chat = await kvGet(env, 'operator_chat');
   if (chat) {
@@ -2086,17 +2097,31 @@ async function opShop(env, req, url, p) {
     const kind = b.kind === 'course' ? 'course' : 'item', title = clip(b.title, 120); if (!title) return json({ error: 'need_title' }, 400);
     const num = (v) => (v === '' || v == null || !Number.isFinite(+v) ? null : Math.max(0, +v));
     const vals = [kind, kind === 'course' ? 'course' : SHOP_CATS.includes(b.cat) ? b.cat : 'goods', title, clip(b.descr, 1500), num(b.price), num(b.deposit), num(b.days), num(b.stock), b.visible === false ? 0 : 1, Math.round(+b.sort || 0), now()];
-    if (m[1]) { await env.DB.prepare('UPDATE shop_items SET kind=?, cat=?, title=?, descr=?, price=?, deposit=?, days=?, stock=?, visible=?, sort=?, updated_at=? WHERE id=?').bind(...vals, +m[1]).run(); return json({ ok: true, id: +m[1] }); }
-    const r = await env.DB.prepare('INSERT INTO shop_items (kind, cat, title, descr, price, deposit, days, stock, visible, sort, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?) RETURNING id').bind(...vals).first();
-    return json({ ok: true, id: r.id });
+    let id = +m[1];
+    if (id) await env.DB.prepare('UPDATE shop_items SET kind=?, cat=?, title=?, descr=?, price=?, deposit=?, days=?, stock=?, visible=?, sort=?, updated_at=? WHERE id=?').bind(...vals, id).run();
+    else id = (await env.DB.prepare('INSERT INTO shop_items (kind, cat, title, descr, price, deposit, days, stock, visible, sort, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?) RETURNING id').bind(...vals).first()).id;
+    // variants: the list sent replaces the old one (kept ones by id, so their photos stay); the answer gives their ids in order
+    const varIds = [];
+    if (Array.isArray(b.vars)) {
+      const old = (await env.DB.prepare('SELECT id FROM shop_vars WHERE item_id=?').bind(id).all()).results.map((r) => r.id);
+      const list = b.vars.slice(0, 40).map((v, i) => ({ id: old.includes(+v.id) ? +v.id : 0, label: clip(v.label, 60), price: num(v.price), stock: v.stock === '' || v.stock == null ? null : Math.round(num(v.stock)), sort: i })).filter((v) => v.label);
+      const keep = list.filter((v) => v.id).map((v) => v.id);
+      for (const o of old) if (!keep.includes(o)) await env.DB.prepare('DELETE FROM shop_vars WHERE id=?').bind(o).run();
+      for (const v of list) {
+        if (v.id) await env.DB.prepare('UPDATE shop_vars SET label=?, price=?, stock=?, sort=? WHERE id=?').bind(v.label, v.price, v.stock, v.sort, v.id).run();
+        else v.id = (await env.DB.prepare('INSERT INTO shop_vars (item_id, label, price, stock, sort) VALUES (?,?,?,?,?) RETURNING id').bind(id, v.label, v.price, v.stock, v.sort).first()).id;
+        varIds.push(v.id);
+      }
+    }
+    return json({ ok: true, id, varIds });
   }
-  if (m && m[1] && req.method === 'DELETE') { await env.DB.prepare('DELETE FROM shop_items WHERE id=?').bind(+m[1]).run(); return json({ ok: true }); }
-  m = p.match(/^\/api\/op\/shop\/photo\/(\d+)$/);
+  if (m && m[1] && req.method === 'DELETE') { await env.DB.prepare('DELETE FROM shop_items WHERE id=?').bind(+m[1]).run(); await env.DB.prepare('DELETE FROM shop_vars WHERE item_id=?').bind(+m[1]).run(); return json({ ok: true }); }
+  m = p.match(/^\/api\/op\/shop\/(v?)photo\/(\d+)$/);
   if (m && req.method === 'POST') {
     const buf = await req.arrayBuffer();
     if (buf.byteLength > 900000) return json({ error: 'too_big' }, 413);
     if (!['jpg', 'png', 'webp'].includes(sniffFile(buf, 'photo'))) return json({ error: 'bad_type' }, 400);
-    await env.DB.prepare('UPDATE shop_items SET photo=?, photo_v=? WHERE id=?').bind(buf, now(), +m[1]).run();
+    await env.DB.prepare(`UPDATE ${m[1] ? 'shop_vars' : 'shop_items'} SET photo=?, photo_v=? WHERE id=?`).bind(buf, now(), +m[2]).run();
     return json({ ok: true });
   }
   if (p === '/api/op/shop/reqs') return json({ reqs: (await env.DB.prepare('SELECT id, kind, data, created_at FROM shop_reqs ORDER BY id DESC LIMIT 30').all()).results.map((r) => ({ ...r, data: JSON.parse(r.data) })) });
@@ -2221,7 +2246,7 @@ export default {
       if (seenOrigin !== origin){ seenOrigin = origin; ctx.waitUntil(kvSet(env, 'origin', origin)); }
       if (p === '/api/live') return liveList(env, req, url);
       if (p === '/api/shop') return req.method === 'POST' ? shopRequest(env, req, url) : shopList(env, req, url);
-      { const sp = p.match(/^\/api\/shop\/photo\/(\d+)$/); if (sp) return shopPhoto(env, +sp[1]); }
+      { const sp = p.match(/^\/api\/shop\/(v?)photo\/(\d+)$/); if (sp) return shopPhoto(env, +sp[2], !!sp[1]); }
       if (p === '/api/tl/week') return tlWeek(env);
       if (p === '/api/eta') return etaInfo(env);
       let tlm = p.match(/^\/api\/tl\/(\d+)\/(video|poster)$/);

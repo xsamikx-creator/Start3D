@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com 'sha256-9a9Iek3CBswFk6w8Le8wrVJPU8x7ahOIy+7Max4S2P0=' 'sha256-bS5mZUQjYVeeEXhHUEzcLSwHk/XfdIUpJrvbdtK5XnQ='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com 'sha256-9a9Iek3CBswFk6w8Le8wrVJPU8x7ahOIy+7Max4S2P0=' 'sha256-uVEKlFs8N6iu7sbBwJcKL5Hsc+Y+xdMpYRfsrLoNoeM='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
 <script>/* old copies of the site (GitHub Pages, workers.dev) open the real one */ if (/github\.io$|workers\.dev$/i.test(location.hostname)) location.replace("https://start3d.az/" + location.hash);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -181,6 +181,13 @@ dl.specs dt{color:var(--muted)} dl.specs dd{margin:0;font-family:var(--f-mono);t
 .shop-card .ph:not(.empty){background:none;position:relative}
 .shop-card .ph.empty{aspect-ratio:auto;height:96px}
 .shop-card h3{font-size:16px;margin:0 0 4px}.shop-card p{margin:0;color:var(--muted);font-size:13.5px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.shop-card .vars{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.shop-card .vars button{padding:6px 12px;border-radius:999px;border:1px solid var(--line,#334);background:none;color:inherit;font:inherit;font-size:13.5px;cursor:pointer}
+.shop-card .vars button[aria-pressed="true"]{border-color:var(--accent,#f39a3d);background:var(--accent,#f39a3d);color:#141826;font-weight:700}
+.shop-card .vars button.out{opacity:.35;text-decoration:line-through;cursor:not-allowed}
+.sv-row{display:grid;grid-template-columns:44px 1.3fr 1fr 1fr auto;gap:6px;align-items:center;margin-top:6px}
+.sv-row img,.sv-row .ph0{width:44px;height:44px;object-fit:contain;border-radius:6px;display:grid;place-items:center;border:1px dashed var(--line,#334);font-size:18px;cursor:pointer}
+.sv-row input{min-width:0}
 .shop-card .buy{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .shop-card .pr{font-weight:800;font-size:18px}
 .shop-cart{margin-top:20px;display:grid;gap:10px}
@@ -1146,6 +1153,7 @@ cat_parts:['Ehtiyat hissələri','Запчасти','Запчастини','Spar
 cat_printers:['Printerlər','Принтеры','Принтери','Printers'],
 sh_stock:['Mövcuddur','В наличии','Є в наявності','In stock'],
 sh_order:['Sifarişlə','Под заказ','Під замовлення','To order'],
+sh_out:['Bitib','Нет в наличии','Немає в наявності','Out of stock'],
 sh_add:['Səbətə','В корзину','До кошика','Add to cart'],
 sh_in_cart:['Səbətdə: {n}','В корзине: {n}','У кошику: {n}','In cart: {n}'],
 sh_cart:['Səbət','Корзина','Кошик','Cart'],
@@ -3446,8 +3454,15 @@ const CART_KEY = 's3d-cart';
 let CART = (() => { try { return JSON.parse(localStorage.getItem(CART_KEY)) || {}; } catch(e){ return {}; } })();
 const cartSave = () => { try { localStorage.setItem(CART_KEY, JSON.stringify(CART)); } catch(e){} cartBadge(); };
 const shopItem = id => SHOP.items.find(x => x.id === +id);
+// an item with variants: which one is picked on its card (the first one in stock by default)
+const SHOP_PICK = {};
+const varOf = (it, vid) => (it.vars || []).find(v => v.id === +vid);
+const pickedVar = it => { if (!(it.vars || []).length) return null; const v = varOf(it, SHOP_PICK[it.id]); return v || it.vars.find(x => x.stock !== 0) || it.vars[0]; };
+const lineTitle = x => x.v ? `${x.it.title} — ${x.v.label}` : x.it.title;
+const linePrice = x => (x.v && x.v.price != null ? x.v.price : x.it.price) || 0;
 const money = v => v == null ? '—' : (Math.round(v * 100) / 100) + ' AZN';
-function cartLines(){ return Object.entries(CART).map(([id, q]) => ({ it: shopItem(id), q })).filter(x => x.it && x.it.kind !== 'course'); }
+function cartLines(){ return Object.entries(CART).map(([k, q]) => { const [id, vid] = k.split(':'), it = shopItem(id); return { k, it, q, v: it && vid ? varOf(it, vid) : null, vid: +vid || 0 }; })
+  .filter(x => x.it && x.it.kind !== 'course' && (x.vid ? x.v && x.v.stock !== 0 : !(x.it.vars || []).length)); }
 function cartBadge(){ const n = cartLines().reduce((s, x) => s + x.q, 0); const c = $('cart-cnt'); if (c){ c.hidden = !n; c.textContent = n; } }
 async function shopLoad(){
   try {
@@ -3471,10 +3486,14 @@ function renderShop(){
   if (!cats.includes(shopCat)) shopCat = 'all';
   $('shop-cats').innerHTML = cats.length > 2 ? cats.map(c => `<button type="button" class="btn-sm" data-cat="${c}" aria-pressed="${shopCat === c}">${t(c === 'all' ? 'shc_all' : 'cat_' + c)}</button>`).join('') : '';
   const list = goods.filter(x => shopCat === 'all' || x.cat === shopCat);
-  $('shop-grid').innerHTML = list.length ? list.map(it => `<div class="panel shop-card">${shopPhoto(it, CAT_ICON[it.cat] || '🧩')}
-    <div><h3>${esc(it.title)}${it.visible ? '' : ' <span class="pill">скрыт</span>'}</h3><p>${esc(it.descr)}</p></div>
-    <div class="buy"><span class="pr mono">${money(it.price)}</span><span class="note">${it.stock > 0 ? t('sh_stock') : t('sh_order')}</span>
-      <button type="button" class="btn-sm ${CART[it.id] ? '' : 'btn-primary'}" data-add="${it.id}">${CART[it.id] ? t('sh_in_cart', {n: CART[it.id]}) : t('sh_add')}</button></div></div>`).join('')
+  $('shop-grid').innerHTML = list.length ? list.map(it => {
+    const v = pickedVar(it), key = v ? it.id + ':' + v.id : String(it.id), out = v && v.stock === 0;
+    const price = v && v.price != null ? v.price : it.price, stock = v ? v.stock : it.stock;
+    return `<div class="panel shop-card">${shopPhoto({photo: (v && v.photo) || it.photo}, CAT_ICON[it.cat] || '🧩')}
+    <div><h3>${esc(it.title)}${it.visible ? '' : ' <span class="pill">скрыт</span>'}</h3><p>${esc(it.descr)}</p>
+      ${v ? `<div class="vars">${it.vars.map(x => `<button type="button" class="${x.stock === 0 ? 'out' : ''}" data-var="${it.id}:${x.id}" aria-pressed="${x.id === v.id}" ${x.stock === 0 ? `title="${t('sh_out')}"` : ''}>${esc(x.label)}</button>`).join('')}</div>` : ''}</div>
+    <div class="buy"><span class="pr mono">${money(price)}</span><span class="note">${out ? t('sh_out') : stock > 0 ? t('sh_stock') : t('sh_order')}</span>
+      <button type="button" class="btn-sm ${CART[key] || out ? '' : 'btn-primary'}" data-add="${key}" ${out ? 'disabled' : ''}>${out ? t('sh_out') : CART[key] ? t('sh_in_cart', {n: CART[key]}) : t('sh_add')}</button></div></div>`; }).join('')
     : `<p class="note">${t('sh_empty')}</p>`;
   renderCart();
 }
@@ -3507,12 +3526,12 @@ function renderCart(){
   const box = $('shop-cart'), lines = cartLines();
   if (!lines.length){ box.hidden = !shopSentId; box.innerHTML = shopSentId ? `<p>✓ ${t('sh_sent', {n: shopSentId})}</p>` : ''; return; }
   box.hidden = false;
-  const total = lines.reduce((s, x) => s + (x.it.price || 0) * x.q, 0);
-  box.innerHTML = `<h2 style="margin:0">${t('sh_cart')}</h2>${lines.map(x => `<div class="ln"><span>${esc(x.it.title)}</span><span class="qty">
-      <button type="button" class="btn-sm" data-q="${x.it.id}" data-d="-1">−</button><b class="mono">${x.q}</b><button type="button" class="btn-sm" data-q="${x.it.id}" data-d="1">+</button>
-      <span class="mono">${money((x.it.price || 0) * x.q)}</span></span></div>`).join('')}
+  const total = lines.reduce((s, x) => s + linePrice(x) * x.q, 0);
+  box.innerHTML = `<h2 style="margin:0">${t('sh_cart')}</h2>${lines.map(x => `<div class="ln"><span>${esc(lineTitle(x))}</span><span class="qty">
+      <button type="button" class="btn-sm" data-q="${x.k}" data-d="-1">−</button><b class="mono">${x.q}</b><button type="button" class="btn-sm" data-q="${x.k}" data-d="1">+</button>
+      <span class="mono">${money(linePrice(x) * x.q)}</span></span></div>`).join('')}
     <div class="ln"><b>${t('sh_total')}</b><b class="mono">${money(total)}</b></div>${shopFormHtml(false)}`;
-  $('sh-send').onclick = () => shopSend(lines.map(x => ({id: x.it.id, qty: x.q})), false);
+  $('sh-send').onclick = () => shopSend(lines.map(x => ({id: x.it.id, v: x.vid || undefined, qty: x.q})), false);
 }
 function renderLearn(){
   if (!SHOP.loaded){ $('learn-grid').innerHTML = '<p class="note">…</p>'; return; }
@@ -3532,6 +3551,7 @@ function renderLearn(){
 document.addEventListener('click', e => {
   const a = e.target.closest('[data-add]'); if (a){ CART[a.dataset.add] = (CART[a.dataset.add] || 0) + 1; shopSentId = 0; cartSave(); renderShop(); return; }
   const q = e.target.closest('[data-q]'); if (q){ const id = q.dataset.q, n = (CART[id] || 0) + +q.dataset.d; if (n > 0) CART[id] = n; else delete CART[id]; cartSave(); renderShop(); return; }
+  const vb = e.target.closest('[data-var]'); if (vb){ if (vb.classList.contains('out')) return; const [id, vid] = vb.dataset.var.split(':'); SHOP_PICK[id] = +vid; renderShop(); return; }
   const c = e.target.closest('[data-cat]'); if (c){ shopCat = c.dataset.cat; renderShop(); return; }
   const l = e.target.closest('[data-learn]'); if (l){ learnPick = +l.dataset.learn; renderLearn(); $('learn-form').scrollIntoView({behavior:'smooth', block:'start'}); return; }
 });
@@ -3540,7 +3560,7 @@ let shopEdit = null;
 async function shopOpsRender(){
   await shopLoad();
   const items = SHOP.items, row = it => `<div class="panel it">${it.photo ? `<img src="${esc(it.photo)}" alt="">` : `<span style="font-size:28px">${CAT_ICON[it.kind === 'course' ? 'course' : it.cat] || '🧩'}</span>`}
-    <div style="flex:1;min-width:160px"><b>${esc(it.title)}</b><div class="note">${it.kind === 'course' ? 'Курс' : t('cat_' + it.cat)} · ${money(it.price)}${it.kind !== 'course' ? ` · остаток ${it.stock ?? '—'}` : it.days ? ` · ${it.days} дн.` : ''}${it.visible ? '' : ' · скрыт'}</div></div>
+    <div style="flex:1;min-width:160px"><b>${esc(it.title)}</b><div class="note">${it.kind === 'course' ? 'Курс' : t('cat_' + it.cat)} · ${money(it.price)}${it.kind !== 'course' ? ` · остаток ${it.stock ?? '—'}` : it.days ? ` · ${it.days} дн.` : ''}${(it.vars || []).length ? ` · ${it.vars.length} разновидн.` : ''}${it.visible ? '' : ' · скрыт'}</div></div>
     <button type="button" class="btn-sm" data-sedit="${it.id}">Изменить</button></div>`;
   let reqs = [];
   try { reqs = (await opsApi('/api/op/shop/reqs')).reqs || []; } catch(e){}
@@ -3570,19 +3590,39 @@ function shopEditForm(it){
     <label><span><input type="checkbox" name="visible" ${it.visible !== false ? 'checked' : ''}> показывать на сайте</span></label>
     <label>Фото (JPG/PNG)<input type="file" name="photo" accept="image/*"></label>
     <label><span><input type="checkbox" name="nobg" checked> убрать фон вокруг товара</span></label>
+    ${c ? '' : `<div class="wide"><label><span><input type="checkbox" id="sv-on" ${(it.vars || []).length ? 'checked' : ''}> есть разновидности (например, сопло 0.2 / 0.4 / 0.8)</span></label>
+      <div id="sv-box" ${(it.vars || []).length ? '' : 'hidden'}><p class="note" style="margin:4px 0 0">У каждой — свой параметр, цена, остаток и фото (нажмите на квадрат). Остаток 0 — на сайте серым «нет в наличии», пусто — под заказ. Пустая цена — берётся цена товара.</p>
+      <div class="sv-row note" style="margin-top:8px"><span>Фото</span><span>Параметр</span><span>Цена, AZN</span><span>Остаток</span><span></span></div>
+      <div id="sv-list"></div><button type="button" class="btn-sm" id="sv-add" style="margin-top:8px">+ разновидность</button></div></div>`}
     <div class="row wide"><button type="submit" class="btn-sm btn-primary">Сохранить</button><button type="button" class="btn-sm" id="shop-cancel">Отмена</button>
       ${it.id ? '<button type="button" class="btn-sm" id="shop-del">Удалить</button>' : ''}</div></form>`;
   const form = $('shop-form'); form.scrollIntoView({behavior:'smooth', block:'start'});
+  const svRow = (v = {}) => { const r = document.createElement('div'); r.className = 'sv-row'; r.dataset.vid = v.id || '';
+    r.innerHTML = `<label title="Фото">${v.photo ? `<img src="${esc(v.photo)}" alt="">` : '<span class="ph0">📷</span>'}<input type="file" accept="image/*" hidden class="sv-file"></label>
+      <input class="sv-l" maxlength="60" placeholder="0.4 мм" value="${esc(v.label || '')}"><input class="sv-p" type="number" min="0" step="0.01" value="${esc(v.price ?? '')}">
+      <input class="sv-s" type="number" min="0" value="${esc(v.stock ?? '')}"><button type="button" class="btn-sm" title="Убрать">✕</button>`;
+    r.querySelector('.sv-file').onchange = e => { const f = e.target.files[0]; if (!f) return; const lb = r.querySelector('label'); lb.querySelector('img,.ph0').outerHTML = `<img src="${URL.createObjectURL(f)}" alt="">`; };
+    r.querySelector('button').onclick = () => r.remove();
+    $('sv-list').appendChild(r); };
+  if ($('sv-on')){
+    (it.vars || []).forEach(svRow);
+    $('sv-on').onchange = () => { $('sv-box').hidden = !$('sv-on').checked; if ($('sv-on').checked && !$('sv-list').children.length){ svRow(); svRow(); } };
+    $('sv-add').onclick = () => svRow();
+  }
   $('shop-cancel').onclick = () => { $('shop-edit').innerHTML = ''; };
   if ($('shop-del')) $('shop-del').onclick = async () => { if (!confirm('Удалить «' + it.title + '»?')) return; try { await fetch('/api/op/shop/item/' + it.id, {method:'DELETE', headers:{'x-op': OPTOK}}); shopOpsRender(); } catch(e){ toast(e.message); } };
   form.onsubmit = async e => {
     e.preventDefault(); const d = new FormData(form), b = { kind: it.kind };
     for (const k of ['title','cat','price','days','deposit','stock','sort','descr']) if (d.has(k)) b[k] = d.get(k);
     b.visible = !!d.get('visible');
+    const svRows = $('sv-on') && $('sv-on').checked ? [...$('sv-list').children].filter(r => r.querySelector('.sv-l').value.trim()) : [];
+    if ($('sv-on')) b.vars = svRows.map(r => ({ id: +r.dataset.vid || 0, label: r.querySelector('.sv-l').value.trim(), price: r.querySelector('.sv-p').value, stock: r.querySelector('.sv-s').value }));
+    const up = async (url, file) => { const pic = await shrinkImage(file, 1200, !!d.get('nobg')); const u = await fetch(url, {method:'POST', headers:{'x-op': OPTOK, 'content-type': pic.type || 'image/png'}, body: pic}); if (!u.ok) toast('Фото не загрузилось'); };
     try {
       const r = await opsApi('/api/op/shop/item' + (it.id ? '/' + it.id : ''), b);
       const file = d.get('photo');
-      if (file && file.size){ const pic = await shrinkImage(file, 1200, !!d.get('nobg')); const u = await fetch('/api/op/shop/photo/' + r.id, {method:'POST', headers:{'x-op': OPTOK, 'content-type': pic.type || 'image/png'}, body: pic}); if (!u.ok) toast('Фото не загрузилось'); }
+      if (file && file.size) await up('/api/op/shop/photo/' + r.id, file);
+      for (let i = 0; i < svRows.length; i++){ const f = svRows[i].querySelector('.sv-file').files[0]; if (f && r.varIds && r.varIds[i]) await up('/api/op/shop/vphoto/' + r.varIds[i], f); }
       toast('Сохранено'); shopOpsRender();
     } catch(err){ toast(err.message); }
   };
