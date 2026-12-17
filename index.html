@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com 'sha256-9a9Iek3CBswFk6w8Le8wrVJPU8x7ahOIy+7Max4S2P0=' 'sha256-vwTD9BKGSkyKqWH3tgS+jz8UZRx1pgRemZpeGWIIAZQ='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com 'sha256-9a9Iek3CBswFk6w8Le8wrVJPU8x7ahOIy+7Max4S2P0=' 'sha256-2QO3rO6CQwWInK38VpkWZqtmjS9/FvNlu5dqzlvwOGw='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
 <script>/* old copies of the site (GitHub Pages, workers.dev) open the real one */ if (/github\.io$|workers\.dev$/i.test(location.hostname)) location.replace("https://start3d.az/" + location.hash);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -3478,6 +3478,28 @@ async function shopLoad(){
 const shopTestNote = id => { $(id).hidden = SHOP.open || !SHOP.op; $(id).textContent = t('shop_test'); };
 const shopPhoto = (it, icon) => `<div class="ph${it.photo ? '' : ' empty'}">${it.photo ? `<img src="${esc(it.photo)}" alt="" loading="lazy">` : icon}</div>`;
 const CAT_ICON = { goods:'🧩', filament:'🧵', parts:'🔩', printers:'🖨', course:'🎓' };
+function shopCardHtml(it){
+    const v = pickedVar(it), key = v ? it.id + ':' + v.id : String(it.id), out = v && v.stock === 0;
+    const price = v && v.price != null ? v.price : it.price, stock = v ? v.stock : it.stock;
+    return `<div class="panel shop-card" data-sid="${it.id}">${shopPhoto({photo: (v && v.photo) || it.photo}, CAT_ICON[it.cat] || '🧩')}
+    <div><h3>${esc(it.title)}${it.visible ? '' : ' <span class="pill">скрыт</span>'}</h3><p>${esc(it.descr)}</p>
+      ${v ? `<div class="vars">${it.vars.map(x => `<button type="button" class="${x.stock === 0 ? 'out' : ''}" data-var="${it.id}:${x.id}" aria-pressed="${x.id === v.id}" ${x.stock === 0 ? `title="${t('sh_out')}"` : ''}>${esc(x.label)}</button>`).join('')}</div>` : ''}</div>
+    <div class="buy"><span class="pr mono">${money(price)}</span><span class="note">${out ? t('sh_out') : stock > 0 ? t('sh_stock') : t('sh_order')}</span>
+      <button type="button" class="btn-sm ${CART[key] || out ? '' : 'btn-primary'}" data-add="${key}" ${out ? 'disabled' : ''}>${out ? t('sh_out') : CART[key] ? t('sh_in_cart', {n: CART[key]}) : t('sh_add')}</button></div></div>`; }
+// one card changed (variant picked, added to cart): redraw only that card; an unchanged photo keeps its <img>, so nothing blinks
+function shopCardUpdate(id){
+  const old = document.querySelector(`.shop-card[data-sid="${+id}"]`), it = shopItem(id);
+  if (!old || !it) return renderShop();
+  const tmp = document.createElement('div'); tmp.innerHTML = shopCardHtml(it); const nw = tmp.firstElementChild;
+  const oi = old.querySelector('.ph img'), ni = nw.querySelector('.ph img');
+  if (oi && ni){ // keep the shown photo; a different variant photo replaces it only once it has loaded
+    const src = ni.getAttribute('src'); nw.querySelector('.ph').replaceWith(old.querySelector('.ph'));
+    if (oi.getAttribute('src') !== src){ const pre = new Image(); pre.onload = () => { oi.src = src; }; pre.src = src; }
+  }
+  old.replaceWith(nw);
+}
+const SHOP_PRE = new Set(); // variant photos fetched ahead, so picking a variant shows its photo at once
+function shopPreload(list){ for (const it of list) for (const v of it.vars || []) if (v.photo && !SHOP_PRE.has(v.photo)){ SHOP_PRE.add(v.photo); const i = new Image(); i.src = v.photo; } }
 function renderShop(){
   if (!SHOP.loaded){ $('shop-grid').innerHTML = '<p class="note">…</p>'; return; }
   shopTestNote('shop-test');
@@ -3486,16 +3508,9 @@ function renderShop(){
   if (!cats.includes(shopCat)) shopCat = 'all';
   $('shop-cats').innerHTML = cats.length > 2 ? cats.map(c => `<button type="button" class="btn-sm" data-cat="${c}" aria-pressed="${shopCat === c}">${t(c === 'all' ? 'shc_all' : 'cat_' + c)}</button>`).join('') : '';
   const list = goods.filter(x => shopCat === 'all' || x.cat === shopCat);
-  $('shop-grid').innerHTML = list.length ? list.map(it => {
-    const v = pickedVar(it), key = v ? it.id + ':' + v.id : String(it.id), out = v && v.stock === 0;
-    const price = v && v.price != null ? v.price : it.price, stock = v ? v.stock : it.stock;
-    return `<div class="panel shop-card">${shopPhoto({photo: (v && v.photo) || it.photo}, CAT_ICON[it.cat] || '🧩')}
-    <div><h3>${esc(it.title)}${it.visible ? '' : ' <span class="pill">скрыт</span>'}</h3><p>${esc(it.descr)}</p>
-      ${v ? `<div class="vars">${it.vars.map(x => `<button type="button" class="${x.stock === 0 ? 'out' : ''}" data-var="${it.id}:${x.id}" aria-pressed="${x.id === v.id}" ${x.stock === 0 ? `title="${t('sh_out')}"` : ''}>${esc(x.label)}</button>`).join('')}</div>` : ''}</div>
-    <div class="buy"><span class="pr mono">${money(price)}</span><span class="note">${out ? t('sh_out') : stock > 0 ? t('sh_stock') : t('sh_order')}</span>
-      <button type="button" class="btn-sm ${CART[key] || out ? '' : 'btn-primary'}" data-add="${key}" ${out ? 'disabled' : ''}>${out ? t('sh_out') : CART[key] ? t('sh_in_cart', {n: CART[key]}) : t('sh_add')}</button></div></div>`; }).join('')
+  $('shop-grid').innerHTML = list.length ? list.map(shopCardHtml).join('')
     : `<p class="note">${t('sh_empty')}</p>`;
-  renderCart();
+  renderCart(); setTimeout(() => shopPreload(list), 800);
 }
 function shopFormHtml(course){
   return `<div class="shop-form">
@@ -3523,7 +3538,8 @@ async function shopSend(items, course){
   } catch(e){ $('sh-send').disabled = false; $('sh-msg').textContent = e.message === 'too_many' ? t('too_many') : t('sh_need'); }
 }
 function renderCart(){
-  const box = $('shop-cart'), lines = cartLines();
+  const box = $('shop-cart'), lines = cartLines(), typed = {};
+  box.querySelectorAll('input,select').forEach(x => { if (x.id) typed[x.id] = x.value; }); // keep what was typed when the cart changes
   if (!lines.length){ box.hidden = !shopSentId; box.innerHTML = shopSentId ? `<p>✓ ${t('sh_sent', {n: shopSentId})}</p>` : ''; return; }
   box.hidden = false;
   const total = lines.reduce((s, x) => s + linePrice(x) * x.q, 0);
@@ -3531,6 +3547,7 @@ function renderCart(){
       <button type="button" class="btn-sm" data-q="${x.k}" data-d="-1">−</button><b class="mono">${x.q}</b><button type="button" class="btn-sm" data-q="${x.k}" data-d="1">+</button>
       <span class="mono">${money(linePrice(x) * x.q)}</span></span></div>`).join('')}
     <div class="ln"><b>${t('sh_total')}</b><b class="mono">${money(total)}</b></div>${shopFormHtml(false)}`;
+  for (const [k, v] of Object.entries(typed)) if ($(k)) $(k).value = v;
   $('sh-send').onclick = () => shopSend(lines.map(x => ({id: x.it.id, v: x.vid || undefined, qty: x.q})), false);
 }
 function renderLearn(){
@@ -3549,9 +3566,9 @@ function renderLearn(){
     $('sh-send').onclick = () => shopSend([{id: it.id, qty: 1}], true); }
 }
 document.addEventListener('click', e => {
-  const a = e.target.closest('[data-add]'); if (a){ CART[a.dataset.add] = (CART[a.dataset.add] || 0) + 1; shopSentId = 0; cartSave(); renderShop(); return; }
-  const q = e.target.closest('[data-q]'); if (q){ const id = q.dataset.q, n = (CART[id] || 0) + +q.dataset.d; if (n > 0) CART[id] = n; else delete CART[id]; cartSave(); renderShop(); return; }
-  const vb = e.target.closest('[data-var]'); if (vb){ if (vb.classList.contains('out')) return; const [id, vid] = vb.dataset.var.split(':'); SHOP_PICK[id] = +vid; renderShop(); return; }
+  const a = e.target.closest('[data-add]'); if (a){ CART[a.dataset.add] = (CART[a.dataset.add] || 0) + 1; shopSentId = 0; cartSave(); shopCardUpdate(a.dataset.add.split(':')[0]); renderCart(); return; }
+  const q = e.target.closest('[data-q]'); if (q){ const id = q.dataset.q, n = (CART[id] || 0) + +q.dataset.d; if (n > 0) CART[id] = n; else delete CART[id]; cartSave(); shopCardUpdate(id.split(':')[0]); renderCart(); return; }
+  const vb = e.target.closest('[data-var]'); if (vb){ if (vb.classList.contains('out')) return; const [id, vid] = vb.dataset.var.split(':'); SHOP_PICK[id] = +vid; shopCardUpdate(id); return; }
   const c = e.target.closest('[data-cat]'); if (c){ shopCat = c.dataset.cat; renderShop(); return; }
   const l = e.target.closest('[data-learn]'); if (l){ learnPick = +l.dataset.learn; renderLearn(); $('learn-form').scrollIntoView({behavior:'smooth', block:'start'}); return; }
 });
