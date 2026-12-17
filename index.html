@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com 'sha256-9a9Iek3CBswFk6w8Le8wrVJPU8x7ahOIy+7Max4S2P0=' 'sha256-uVEKlFs8N6iu7sbBwJcKL5Hsc+Y+xdMpYRfsrLoNoeM='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com 'sha256-9a9Iek3CBswFk6w8Le8wrVJPU8x7ahOIy+7Max4S2P0=' 'sha256-vwTD9BKGSkyKqWH3tgS+jz8UZRx1pgRemZpeGWIIAZQ='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
 <script>/* old copies of the site (GitHub Pages, workers.dev) open the real one */ if (/github\.io$|workers\.dev$/i.test(location.hostname)) location.replace("https://start3d.az/" + location.hash);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -3591,7 +3591,7 @@ function shopEditForm(it){
     <label>Фото (JPG/PNG)<input type="file" name="photo" accept="image/*"></label>
     <label><span><input type="checkbox" name="nobg" checked> убрать фон вокруг товара</span></label>
     ${c ? '' : `<div class="wide"><label><span><input type="checkbox" id="sv-on" ${(it.vars || []).length ? 'checked' : ''}> есть разновидности (например, сопло 0.2 / 0.4 / 0.8)</span></label>
-      <div id="sv-box" ${(it.vars || []).length ? '' : 'hidden'}><p class="note" style="margin:4px 0 0">У каждой — свой параметр, цена, остаток и фото (нажмите на квадрат). Остаток 0 — на сайте серым «нет в наличии», пусто — под заказ. Пустая цена — берётся цена товара.</p>
+      <div id="sv-box" ${(it.vars || []).length ? '' : 'hidden'}><p class="note" style="margin:4px 0 0">У каждой — свой параметр, цена, остаток и фото (нажмите на квадрат). Остаток 0 — на сайте серым «нет в наличии», пусто — под заказ. Пустая цена — берётся цена товара. На сайте выбираются только эти строки, поэтому добавьте все варианты, включая основной (например, и 0.8 тоже), а в названии товара параметр не пишите.</p>
       <div class="sv-row note" style="margin-top:8px"><span>Фото</span><span>Параметр</span><span>Цена, AZN</span><span>Остаток</span><span></span></div>
       <div id="sv-list"></div><button type="button" class="btn-sm" id="sv-add" style="margin-top:8px">+ разновидность</button></div></div>`}
     <div class="row wide"><button type="submit" class="btn-sm btn-primary">Сохранить</button><button type="button" class="btn-sm" id="shop-cancel">Отмена</button>
