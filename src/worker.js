@@ -2089,6 +2089,63 @@ async function shopRequest(env, req, url) {
   }
   return json({ ok: true, id: r.id });
 }
+/* Shop inbox: items prepared in the repository (shop-inbox/index.json + photos, already without background) are
+   imported into the shop after a deploy. Each entry has a "key"; an entry is imported again only when it changes, so
+   later edits in the panel stay until the entry itself is edited. "delete": true removes the item. */
+async function shopImport(env) {
+  let r; try { r = await env.ASSETS.fetch(new Request('https://start3d.az/shop-inbox/index.json')); } catch (e) { return { error: 'no_inbox' }; }
+  if (!r.ok) return { error: 'no_inbox' };
+  const text = await r.text(), h = await sha256hex(new TextEncoder().encode(text));
+  if ((await kvGet(env, 'shop_inbox_h')) === h) return JSON.parse((await kvGet(env, 'shop_inbox_st')) || '{}');
+  let list; try { list = JSON.parse(text).items; } catch (e) { return { error: 'bad_json' }; }
+  const num = (v) => (v === '' || v == null || !Number.isFinite(+v) ? null : Math.max(0, +v));
+  const photo = async (path) => {
+    if (!path) return null;
+    const a = await env.ASSETS.fetch(new Request('https://start3d.az/' + String(path).replace(/^\/+/, '')));
+    if (!a.ok) throw new Error('no photo ' + path);
+    const buf = await a.arrayBuffer();
+    if (buf.byteLength > 900000 || !['jpg', 'png', 'webp'].includes(sniffFile(buf, 'photo'))) throw new Error('bad photo ' + path);
+    return buf;
+  };
+  const st = { at: now(), done: [], errors: [] };
+  for (const e of Array.isArray(list) ? list : []) {
+    const key = clip(e && e.key, 60); if (!key) continue;
+    try {
+      const eh = await sha256hex(new TextEncoder().encode(JSON.stringify(e))), prev = await kvGet(env, 'shopin:' + key);
+      let id = prev ? +prev.split('|')[0] : 0;
+      if (id && !(await env.DB.prepare('SELECT id FROM shop_items WHERE id=?').bind(id).first())) id = 0; // deleted in the panel
+      if (e.delete) {
+        if (id) { await env.DB.prepare('DELETE FROM shop_items WHERE id=?').bind(id).run(); await env.DB.prepare('DELETE FROM shop_vars WHERE item_id=?').bind(id).run(); st.done.push(`🗑 ${key}`); }
+        await env.DB.prepare('DELETE FROM kv WHERE k=?').bind('shopin:' + key).run(); continue;
+      }
+      if (prev && id && prev.split('|')[1] === eh) continue;
+      const kind = e.kind === 'course' ? 'course' : 'item', title = clip(e.title, 120); if (!title) throw new Error('no title');
+      const vals = [kind, kind === 'course' ? 'course' : SHOP_CATS.includes(e.cat) ? e.cat : 'goods', title, clip(e.descr, 1500), num(e.price), num(e.deposit), num(e.days), num(e.stock), e.visible === false ? 0 : 1, Math.round(+e.sort || 0), now()];
+      if (id) await env.DB.prepare('UPDATE shop_items SET kind=?, cat=?, title=?, descr=?, price=?, deposit=?, days=?, stock=?, visible=?, sort=?, updated_at=? WHERE id=?').bind(...vals, id).run();
+      else id = (await env.DB.prepare('INSERT INTO shop_items (kind, cat, title, descr, price, deposit, days, stock, visible, sort, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?) RETURNING id').bind(...vals).first()).id;
+      const p0 = await photo(e.photo); if (p0) await env.DB.prepare('UPDATE shop_items SET photo=?, photo_v=? WHERE id=?').bind(p0, now(), id).run();
+      // variants are matched by their label, so a variant keeps its id (and carts) when only its price or stock changes
+      const old = (await env.DB.prepare('SELECT id, label FROM shop_vars WHERE item_id=?').bind(id).all()).results, keep = [];
+      for (const [i, v] of (Array.isArray(e.vars) ? e.vars : []).slice(0, 40).entries()) {
+        const label = clip(v.label, 60); if (!label) continue;
+        const stock = v.stock === '' || v.stock == null ? null : Math.round(num(v.stock) || 0);
+        let vid = (old.find((o) => o.label === label) || {}).id;
+        if (vid) await env.DB.prepare('UPDATE shop_vars SET price=?, stock=?, sort=? WHERE id=?').bind(num(v.price), stock, i, vid).run();
+        else vid = (await env.DB.prepare('INSERT INTO shop_vars (item_id, label, price, stock, sort) VALUES (?,?,?,?,?) RETURNING id').bind(id, label, num(v.price), stock, i).first()).id;
+        keep.push(vid);
+        const pv = await photo(v.photo); if (pv) await env.DB.prepare('UPDATE shop_vars SET photo=?, photo_v=? WHERE id=?').bind(pv, now(), vid).run();
+      }
+      for (const o of old) if (!keep.includes(o.id)) await env.DB.prepare('DELETE FROM shop_vars WHERE id=?').bind(o.id).run();
+      await kvSet(env, 'shopin:' + key, `${id}|${eh}`);
+      st.done.push(`${prev ? '✏️' : '🆕'} ${title}${e.visible === false ? ' (скрыт)' : ''}`);
+    } catch (err) { st.errors.push(`${key}: ${String(err.message || err).slice(0, 120)}`); }
+  }
+  await kvSet(env, 'shop_inbox_h', h); await kvSet(env, 'shop_inbox_st', JSON.stringify(st));
+  const chat = await kvGet(env, 'operator_chat');
+  if (chat && (st.done.length || st.errors.length))
+    await tg(env, 'sendMessage', { chat_id: Number(chat), parse_mode: 'HTML', text: ['📦 <b>Магазин: загрузка товаров</b>', ...st.done.map(esc), ...st.errors.map((x) => '⚠️ ' + esc(x))].join('\n') }).catch(() => {});
+  return st;
+}
 async function opShop(env, req, url, p) {
   if (p === '/api/op/shop/open' && req.method === 'POST') { const b = await req.json().catch(() => ({})); await kvSet(env, 'shop_open', b.open ? '1' : '0'); return json({ ok: true, open: !!b.open }); }
   let m = p.match(/^\/api\/op\/shop\/item(?:\/(\d+))?$/);
@@ -2196,7 +2253,7 @@ export default {
   async scheduled(ev, env, ctx) {
     await init(env);
     const origin = String(env.PUBLIC_ORIGIN || '').replace(/\/$/, '') || (await kvGet(env, 'origin')) || 'https://start3d.az';
-    if (ev.cron === '*/5 * * * *') return ctx.waitUntil(bridgeWatch(env).catch((e) => console.error('watch', e)));
+    if (ev.cron === '*/5 * * * *') return ctx.waitUntil(Promise.all([bridgeWatch(env).catch((e) => console.error('watch', e)), shopImport(env).catch((e) => console.error('shop inbox', e))]));
     if (ev.cron === '55 19 * * *') return ctx.waitUntil((async () => { // 23:55 in Baku: the day's numbers to the operators
       const chat = await kvGet(env, 'operator_chat'); if (chat) await tg(env, 'sendMessage', { chat_id: Number(chat), text: await dayReport(env, bakuDay(now())) });
     })().catch((e) => console.error('report', e)));
@@ -2245,6 +2302,7 @@ export default {
       if (p === '/api/free') { if (req.method === 'POST') return freeApply(env, req, origin); return freeInfo(env); }
       if (seenOrigin !== origin){ seenOrigin = origin; ctx.waitUntil(kvSet(env, 'origin', origin)); }
       if (p === '/api/live') return liveList(env, req, url);
+      if (p === '/api/shop/inbox') return json(await memo('shopinbox', 15000, () => shopImport(env)));
       if (p === '/api/shop') return req.method === 'POST' ? shopRequest(env, req, url) : shopList(env, req, url);
       { const sp = p.match(/^\/api\/shop\/(v?)photo\/(\d+)$/); if (sp) return shopPhoto(env, +sp[2], !!sp[1]); }
       if (p === '/api/tl/week') return tlWeek(env);
