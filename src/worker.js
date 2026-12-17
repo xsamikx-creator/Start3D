@@ -2032,7 +2032,7 @@ async function opCreateOrder(env, req, origin, who) {
 const SHOP_CATS = ['goods', 'filament', 'parts', 'printers'];
 const shopOpen = async (env) => (await kvGet(env, 'shop_open')) === '1';
 const shopRow = (r) => ({ id: r.id, kind: r.kind, cat: r.cat, title: r.title, descr: r.descr || '', price: r.price, deposit: r.deposit, days: r.days,
-  stock: r.stock, visible: !!r.visible, sort: r.sort || 0, photo: r.photo_v ? `/api/shop/photo/${r.id}?v=${r.photo_v}` : '' });
+  stock: r.stock, visible: !!r.visible, sort: r.sort || 0, photo: r.photo_v ? `/api/shop/photo/${r.id}?v=${r.photo_v}b` : '' });
 async function shopList(env, req, url) {
   const op = req.headers.get('x-op') ? !!(await opAuth(env, req, url)) : false, open = await shopOpen(env);
   if (!open && !op) return json({ open: false, items: [] });
@@ -2042,8 +2042,9 @@ async function shopList(env, req, url) {
 async function shopPhoto(env, id) {
   const r = await env.DB.prepare('SELECT photo FROM shop_items WHERE id=?').bind(id).first();
   if (!r || !r.photo) return new Response('none', { status: 404 });
+  // D1 returns a BLOB as a plain array of numbers: it must become bytes, or the browser gets the text "255,216,…"
   const u = new Uint8Array(r.photo), type = u[0] === 0x89 ? 'image/png' : u[0] === 0x52 ? 'image/webp' : 'image/jpeg';
-  return new Response(r.photo, { headers: { 'content-type': type, 'cache-control': 'public, max-age=31536000, immutable' } });
+  return new Response(u, { headers: { 'content-type': type, 'cache-control': 'public, max-age=31536000, immutable' } });
 }
 // A cart or a course sign-up from the site → one message to the operators' group (prices taken from the database).
 async function shopRequest(env, req, url) {
