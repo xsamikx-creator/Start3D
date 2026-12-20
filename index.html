@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com 'sha256-9a9Iek3CBswFk6w8Le8wrVJPU8x7ahOIy+7Max4S2P0=' 'sha256-fUfMzWtbAzu4bBM9QnAm0gLrCgxwymdZ/uPWniI2lY4='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com 'sha256-9a9Iek3CBswFk6w8Le8wrVJPU8x7ahOIy+7Max4S2P0=' 'sha256-Ni89PiZzZZvIX3YqQoMX42LFLHotUFTTUdSNlIfi6Qw='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
 <script>/* old copies of the site (GitHub Pages, workers.dev) open the real one */ if (/github\.io$|workers\.dev$/i.test(location.hostname)) location.replace("https://start3d.az/" + location.hash);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -1681,14 +1681,14 @@ cat_pot:['Altlıqlı saksı','Кашпо с поддоном','Кашпо з п�
 cat_esp:['ESP32 korpusu','Корпус для ESP32','Корпус для ESP32','ESP32 enclosure'],
 cat_mdb:['MDB-snifferin korpusu','Корпус MDB-сниффера','Корпус MDB-сніфера','MDB sniffer enclosure'],
 cat_head:['Qulaqlıq dayağı','Подставка для наушников','Підставка для навушників','Headphone stand'],
-col_black:['Qara','Чёрный','Чорний','Black'], col_white:['Ağ','Белый','Білий','White'], col_grey:['Boz','Серый','Сірий','Grey'],
+col_black:['Qara','Чёрный','Чорний','Black'], col_clear:['Şəffaf','Прозрачный','Прозорий','Clear'], col_white:['Ağ','Белый','Білий','White'], col_grey:['Boz','Серый','Сірий','Grey'],
 col_orange:['Narıncı','Оранжевый','Помаранчевий','Orange'], col_blue:['Göy','Синий','Синій','Blue'], col_green:['Yaşıl','Зелёный','Зелений','Green'], col_red:['Qırmızı','Красный','Червоний','Red']
 };
 let lang = 'ru';
 const t = (k, v={}) => { const row = T[k]; let s = row ? (row[LANGS.indexOf(lang)] ?? row[1]) : k; for (const [a,b] of Object.entries(v)) s = s.split('{'+a+'}').join(b); return s; };
 
 /* ---------- constants ---------- */
-const COLORS = [['col_black','#2A2D31'],['col_white','#ECECE6'],['col_grey','#8C9198'],['col_orange','#E2702F'],['col_blue','#2F5FD0'],['col_green','#3E9B5A'],['col_red','#C8372D']];
+const COLORS = [['col_black','#2A2D31'],['col_white','#ECECE6'],['col_grey','#8C9198'],['col_orange','#E2702F'],['col_blue','#2F5FD0'],['col_green','#3E9B5A'],['col_red','#C8372D'],['col_clear','#D4E6EE']];
 const MATS = ['PLA','PETG','ABS','ASA','TPU'];
 const K_MAT = {PLA:1, PETG:1.2, ABS:1.4, ASA:1.5, TPU:1.8};
 // volume discount on the printing part (setup is paid once per order)
@@ -1723,7 +1723,7 @@ function seed(){
     seq:1031,
     settings:{cg:.05, a1:2, k2:3, setup:3, min:15, dep:50, cour:3, student:15, kids:15, loyal:30, lube:100, nozzle:300},
     history:{revenue:1840, orders:71, repeat:34},
-    stock:{PLA:[3000,2000,1000,1000,1000,1000,0], PETG:[2000,1000,0,0,1000,1000,0], ABS:[1000,0,0,0,0,0,0], ASA:[1000,1000,1000,0,0,0,0], TPU:[1000,0,0,0,0,0,0]},
+    stock:{PLA:[3000,2000,1000,1000,1000,1000,0,1000], PETG:[2000,1000,0,0,1000,1000,0,1000], ABS:[1000,0,0,0,0,0,0,0], ASA:[1000,1000,1000,0,0,0,0,0], TPU:[1000,0,0,0,0,0,0,0]},
     printers:[
       {id:'P01', status:'printing', order:'S3D-1021', spool:{mat:'ABS', color:0, g:640}, motor:812, lube:88, nozzle:140},
       {id:'P02', status:'printing', order:'S3D-1027', spool:{mat:'PETG', color:0, g:420}, motor:1240, lube:40, nozzle:292},
@@ -2151,10 +2151,12 @@ const timeStr = ms => { try { return new Date(ms).toLocaleString(LOCALE[lang], {
 
 /* ---------- stock / spools ---------- */
 const spoolOk = (pr, o) => pr.spool && pr.spool.mat === o.mat && pr.spool.color === o.color && pr.spool.g >= o.grams + 20;
-function available(mat, color){ return S.stock[mat][color] >= 300 || S.printers.some(p => p.spool && p.spool.mat === mat && p.spool.color === color && p.spool.g >= 150); }
+// stock saved in a browser before a colour was added has no entry for it: clear PLA/PETG count as in stock
+const stockOf = (mat, color) => S.stock[mat][color] ?? (color === 7 && (mat === 'PLA' || mat === 'PETG') ? 1000 : 0);
+function available(mat, color){ return stockOf(mat, color) >= 300 || S.printers.some(p => p.spool && p.spool.mat === mat && p.spool.color === color && p.spool.g >= 150); }
 function candidates(o){
   return PRINTER_DEF.filter(p => PS(p.id).status === 'ready' && p.mats.includes(o.mat) && (!o.z || o.z <= p.max)).map(p => {
-    const s = PS(p.id), match = spoolOk(s, o), canSwap = S.stock[o.mat][o.color] >= 1000;
+    const s = PS(p.id), match = spoolOk(s, o), canSwap = stockOf(o.mat, o.color) >= 1000;
     let score = (match ? 10 : canSwap ? 2 : -100) + (p.type === 'A1' ? 2 : p.type === 'E3' ? 1 : 0) - (s.lube >= S.settings.lube ? 1 : 0);
     return {p, s, match, canSwap, score};
   }).filter(c => c.score > -50).sort((a,b) => b.score - a.score);
@@ -2570,7 +2572,7 @@ function renderSwatches(){
   const mat = $('f-mat').value;
   $('swatches').innerHTML = '';
   COLORS.forEach(([k,c],i) => {
-    const b = document.createElement('button'); b.type = 'button'; b.className = 'sw'; b.style.background = c;
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'sw'; b.style.background = k === 'col_clear' ? 'linear-gradient(135deg,rgba(255,255,255,.85),rgba(170,210,230,.45) 55%,rgba(255,255,255,.25))' : c;
     b.title = colorName(i); b.setAttribute('aria-label', colorName(i)); b.setAttribute('aria-pressed', i === form.color);
     b.disabled = !available(mat, i);
     b.onclick = () => { form.color = i; renderSwatches(); paintModel(); renderQuote(); };
@@ -3017,7 +3019,7 @@ function rowHtml(o){
   } else if (o.status === 'queue'){
     const cs = candidates(o);
     a = cs.length ? `<select id="pp-${o.id}" aria-label="${t('o_printer')}">${cs.map((c,i) => `<option value="${c.p.id}">${c.p.name} · ${c.p.type}${i===0?' ★ '+t('best'):''}${c.match?'':' · '+t('swap')}</option>`).join('')}</select><button type="button" class="btn-sm btn-primary" data-a="start" data-id="${o.id}">${t('a_start')}</button>`
-      : `<span class="note">${S.stock[o.mat][o.color] < 1000 && !S.printers.some(p => spoolOk(p,o)) ? t('no_stock',{m:o.mat, c:colorName(o.color)}) : t('no_printer')}</span>`;
+      : `<span class="note">${stockOf(o.mat, o.color) < 1000 && !S.printers.some(p => spoolOk(p,o)) ? t('no_stock',{m:o.mat, c:colorName(o.color)}) : t('no_printer')}</span>`;
   } else if (o.status === 'printing'){
     a = `<span class="mono">${P(o.printer).name} · <span data-pct="${o.id}"></span></span>`;
   } else if (o.status === 'post'){
@@ -3077,9 +3079,9 @@ function act(a, id){
   if (a === 'start'){
     const pid = $('pp-'+id).value, s = PS(pid);
     if (!spoolOk(s, o)){
-      if (S.stock[o.mat][o.color] < 1000){ toast(t('no_stock',{m:o.mat, c:colorName(o.color)})); return; }
-      if (s.spool && s.spool.g > 0) S.stock[s.spool.mat][s.spool.color] += Math.round(s.spool.g);
-      S.stock[o.mat][o.color] -= 1000; s.spool = {mat:o.mat, color:o.color, g:1000}; toast(t('t_swapped',{p:P(pid).name, m:`${o.mat} ${colorName(o.color)}`}));
+      if (stockOf(o.mat, o.color) < 1000){ toast(t('no_stock',{m:o.mat, c:colorName(o.color)})); return; }
+      if (s.spool && s.spool.g > 0) S.stock[s.spool.mat][s.spool.color] = stockOf(s.spool.mat, s.spool.color) + Math.round(s.spool.g);
+      S.stock[o.mat][o.color] = stockOf(o.mat, o.color) - 1000; s.spool = {mat:o.mat, color:o.color, g:1000}; toast(t('t_swapped',{p:P(pid).name, m:`${o.mat} ${colorName(o.color)}`}));
     }
     o.printer = pid; o.status = 'printing'; o.progress = 0; o.half = false; o.speed = 1/45; s.status = 'printing'; s.order = id; o.viewers = o.pub ? 3 : 1;
     clientNotif(o, 'n_started'); setTimeout(() => toast(t('t_started',{id, p:P(pid).name})), 1500);
@@ -3097,7 +3099,7 @@ function act(a, id){
 document.querySelectorAll('#adm-tabs button').forEach(b => b.onclick = () => { admTab = b.dataset.t; full(); });
 function renderStock(){
   $('stock-head').innerHTML = `<tr><th></th>${COLORS.map((c,i) => `<th><span class="mat-dot" style="background:${c[1]}"></span>${colorName(i)}</th>`).join('')}</tr>`;
-  $('stock-rows').innerHTML = MATS.map(m => `<tr><th>${m}</th>${COLORS.map((c,i) => { const g = S.stock[m][i]; return `<td class="${g === 0 ? 'out' : g < 1000 ? 'low' : ''}"><input type="number" step="100" min="0" value="${g}" data-st="${m}:${i}" aria-label="${m} ${colorName(i)}"></td>`; }).join('')}</tr>`).join('');
+  $('stock-rows').innerHTML = MATS.map(m => `<tr><th>${m}</th>${COLORS.map((c,i) => { const g = stockOf(m, i); return `<td class="${g === 0 ? 'out' : g < 1000 ? 'low' : ''}"><input type="number" step="100" min="0" value="${g}" data-st="${m}:${i}" aria-label="${m} ${colorName(i)}"></td>`; }).join('')}</tr>`).join('');
   $('stock-rows').querySelectorAll('[data-st]').forEach(inp => inp.addEventListener('change', () => { const [m,i] = inp.dataset.st.split(':'); S.stock[m][+i] = Math.max(0, +inp.value || 0); save(); renderSwatches(); full(); }));
 }
 function renderStats(){

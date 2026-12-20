@@ -366,7 +366,7 @@ async function createOrder(env, req, origin) {
   const seq = await env.DB.prepare("INSERT INTO kv(k,v) VALUES('seq','1031') ON CONFLICT(k) DO UPDATE SET v=CAST(v AS INTEGER)+1 RETURNING v").first();
   const id = 'S3D-' + seq.v, code = rnd(12), t = now();
   const data = {
-    name: clip(b.name, 80), mat: ['PLA', 'PETG', 'ABS', 'ASA', 'TPU'].includes(b.mat) ? b.mat : 'PLA', colorName: clip(b.colorName, 20), color: Math.max(0, Math.min(6, +b.color || 0)), layers: Math.max(1, Math.min(5000, +b.layers || 200)), qty: Math.max(1, Math.min(500, +b.qty || 1)), sup: !!b.sup,
+    name: clip(b.name, 80), mat: ['PLA', 'PETG', 'ABS', 'ASA', 'TPU'].includes(b.mat) ? b.mat : 'PLA', colorName: clip(b.colorName, 20), color: Math.max(0, Math.min(7, +b.color || 0)), layers: Math.max(1, Math.min(5000, +b.layers || 200)), qty: Math.max(1, Math.min(500, +b.qty || 1)), sup: !!b.sup,
     grams: +b.grams || 0, hours: +b.hours || 0, check: clip(b.check, 200), comment: clip(b.comment, 500),
     scale: +b.scale > 0 && +b.scale <= 1000 ? Math.round(+b.scale * 10) / 10 : 0, sizeMm: Math.max(0, Math.min(5000, Math.round(+b.sizeMm || 0))),
     pub: !!b.pub, copy: !!b.copy, gift: b.gift ? clip(b.gift, 16) : null, urgent: !!b.urgent, student: !!b.student, kids: !!b.kids,
@@ -1258,7 +1258,7 @@ async function hasPhone(env, chatId) { return !!(await env.DB.prepare('SELECT 1 
 
 /* ---------- auto print: operator presses "Автопечать" → the bridge slices with Bambu Studio and starts the printer ---------- */
 const MODEL_EXT = /\.(stl|3mf|obj|step|stp)$/i;
-const COLOR_HEX = ['#2A2D31', '#ECECE6', '#8C9198', '#E2702F', '#2F5FD0', '#3E9B5A', '#C8372D'];
+const COLOR_HEX = ['#2A2D31', '#ECECE6', '#8C9198', '#E2702F', '#2F5FD0', '#3E9B5A', '#C8372D', '#D4E6EE']; // 7 = clear
 const JOB_ACTIVE = ['new', 'slicing', 'hold', 'go', 'uploading'];
 const jobLine = (j, o) => `🤖 ${o.id} · ${o.client} → ${printerName(j.pid)}`;
 async function jobMsg(env, j, o, text, buttons) {
@@ -2221,7 +2221,7 @@ async function opApi(env, req, url, origin, p) {
     if (b.pub !== undefined && !!b.pub !== !!d.pub) { d.pub = !!b.pub; log.push(d.pub ? 'публичный' : 'скрыт'); }
     if (typeof b.name === 'string' && b.name.trim() && b.name.trim() !== d.name) { d.name = clip(b.name.trim(), 80); d.autoName = false; log.push('название'); } // a name typed by hand is no longer replaced by the slicer's file name
     if (typeof b.mat === 'string' && ['PLA', 'PETG', 'ABS', 'ASA', 'TPU'].includes(b.mat) && b.mat !== d.mat) { d.mat = b.mat; log.push('материал ' + b.mat); }
-    if (b.color !== undefined && Number.isInteger(+b.color) && +b.color >= 0 && +b.color <= 6 && (+b.color !== (d.color ?? 0) || (b.colorName && b.colorName !== d.colorName))) { d.color = +b.color; if (b.colorName) d.colorName = clip(String(b.colorName), 30); log.push('цвет ' + (d.colorName || d.color)); }
+    if (b.color !== undefined && Number.isInteger(+b.color) && +b.color >= 0 && +b.color <= 7 && (+b.color !== (d.color ?? 0) || (b.colorName && b.colorName !== d.colorName))) { d.color = +b.color; if (b.colorName) d.colorName = clip(String(b.colorName), 30); log.push('цвет ' + (d.colorName || d.color)); }
     if (b.qty !== undefined && Number.isFinite(+b.qty) && +b.qty >= 1 && +b.qty <= 500 && +b.qty !== (d.qty || 1)) { d.qty = Math.round(+b.qty); log.push(d.qty + ' шт'); }
     if (typeof b.note === 'string' && b.note !== (d.opNote || '')) { d.opNote = clip(b.note, 300); log.push('заметка'); }
     if (d.ext && typeof b.client === 'string' && b.client.trim() && b.client.trim() !== o.client) { set.client = clip(b.client.trim(), 60); log.push('клиент'); }
