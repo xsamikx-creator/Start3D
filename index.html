@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com 'sha256-9a9Iek3CBswFk6w8Le8wrVJPU8x7ahOIy+7Max4S2P0=' 'sha256-2QO3rO6CQwWInK38VpkWZqtmjS9/FvNlu5dqzlvwOGw='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com 'sha256-9a9Iek3CBswFk6w8Le8wrVJPU8x7ahOIy+7Max4S2P0=' 'sha256-fUfMzWtbAzu4bBM9QnAm0gLrCgxwymdZ/uPWniI2lY4='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
 <script>/* old copies of the site (GitHub Pages, workers.dev) open the real one */ if (/github\.io$|workers\.dev$/i.test(location.hostname)) location.replace("https://start3d.az/" + location.hash);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -3231,9 +3231,26 @@ const fsize = b => b > 1048576 ? (b/1048576).toFixed(1) + ' МБ' : Math.max(1, 
 function opsExtCard(o){
   const pr = OPS.printers.find(p => p.id === o.printer), url = `${location.origin}/#track-${o.id}-${o.code}`, live = o.status === 'printing';
   return `<div class="panel opc ${live ? '' : 'dim'}"><div class="opc-h"><b>${o.id}</b><span class="pill ${live ? 'acc' : 'mut'}">🖨 вне сайта${live ? ' · печатается' : ' · завершена'}</span></div>
-    <div>«${esc(o.name || 'Печать')}»${pr ? ' · ' + esc(pr.name) : ''}${live && pr && pr.state ? ` · ${pr.percent}% · слой ${pr.layer}/${pr.layers}` : ''}</div>
-    <div class="acts"><a class="btn-sm" href="#track-${o.id}-${o.code}">👁 Открыть</a> <button type="button" class="btn-sm" data-copylink="${url}">🔗 Скопировать ссылку</button></div>
+    <div>«${esc(o.name || 'Печать')}»${o.mat ? ` · ${esc(o.mat)} ${esc(o.colorName || '')}` : ''}${(o.qty || 1) > 1 ? ` · ${o.qty} шт.` : ''}${pr ? ' · ' + esc(pr.name) : ''}${live && pr && pr.state ? ` · ${pr.percent}% · слой ${pr.layer}/${pr.layers}` : ''}</div>
+    ${o.client && o.client !== 'Вне сайта' ? `<div class="note">Для: ${esc(o.client)}</div>` : ''}${o.note ? `<div class="note">📝 ${esc(o.note)}</div>` : ''}
+    <div class="acts"><a class="btn-sm" href="#track-${o.id}-${o.code}">👁 Открыть</a> <button type="button" class="btn-sm" data-copylink="${url}">🔗 Скопировать ссылку</button>
+      <button type="button" class="btn-sm" data-edit="${o.id}" aria-pressed="${opsEdit === o.id}">✏️ Изменить</button>
+      <button type="button" class="btn-sm" data-pub="${o.id}" data-v="${o.pub ? '0' : '1'}">${o.pub ? '🔒 Скрыть из эфира' : '🌐 В эфир'}</button></div>
+    ${opsEditForm(o, 20)}
     ${live && o.printer ? (q => q.length ? `<div class="acts"><select data-linksel="${o.id}" aria-label="Заказ">${q.map(x => `<option value="${x.id}">${x.id} · ${esc(x.client || '')} · ${esc(x.name || '')}</option>`).join('')}</select> <button type="button" class="btn-sm btn-primary" data-linkext="${o.id}" data-pid="${o.printer}">🔗 Это печать заказа — привязать</button></div>` : '<div class="note">Чтобы привязать к заказу с сайта, он должен быть в очереди (оплачен).</div>')(OPS.orders.filter(x => x.status === 'queue')) : ''}</div>`;
+}
+// the order edit form (site orders and outside prints)
+function opsEditForm(o, mid){
+  return opsEdit !== o.id ? '' : `<div class="ops-edit">
+      <label>Название <input name="name" value="${esc(o.name || '')}" maxlength="80"></label>
+      ${o.ext ? `<label>Клиент <input name="client" value="${esc(o.client === 'Вне сайта' ? '' : o.client || '')}" maxlength="60" placeholder="для кого печать"></label>` : ''}
+      <label>Материал <select name="mat">${o.mat ? '' : '<option value="">—</option>'}${['PLA','PETG','ABS','ASA','TPU'].map(m => `<option${m === o.mat ? ' selected' : ''}>${m}</option>`).join('')}</select></label>
+      <label>Цвет <select name="color">${COLORS.map((c, i) => `<option value="${i}"${i === (o.color ?? 0) ? ' selected' : ''}>${colorName(i)}</option>`).join('')}</select></label>
+      <label>Кол-во <input name="qty" type="number" min="1" max="500" value="${o.qty || 1}"></label>
+      ${['review','pay','paycheck'].includes(o.status) ? `<label>Цена, AZN <input name="price" type="number" min="1" value="${o.price || mid}"></label>` : ''}
+      <label class="wide">Заметка для операторов <input name="note" value="${esc(o.note || '')}" maxlength="300" placeholder="видно только в панели"></label>
+      <div class="acts"><button type="button" class="btn-sm btn-primary" data-save="${o.id}">💾 Сохранить</button><button type="button" class="btn-sm" data-edit="${o.id}">Отмена</button></div>
+    </div>`;
 }
 function opsOrderCard(o){
   if (o.ext) return opsExtCard(o);
@@ -3266,15 +3283,7 @@ function opsOrderCard(o){
       <button type="button" class="btn-sm" data-pub="${o.id}" data-v="${o.pub ? '0' : '1'}" title="Публичные заказы видны всем в «Эфире» и в «Таймлапсах недели»">${o.pub ? '🔒 Скрыть из эфира' : '🌐 Сделать публичным'}</button>
       ${!['done','rejected'].includes(o.status) ? `<button type="button" class="btn-sm" data-edit="${o.id}" aria-pressed="${opsEdit === o.id}">✏️ Изменить</button>` : ''}
     </div>
-    ${opsEdit === o.id ? `<div class="ops-edit">
-      <label>Название <input name="name" value="${esc(o.name || '')}" maxlength="80"></label>
-      <label>Материал <select name="mat">${['PLA','PETG','ABS','ASA','TPU'].map(m => `<option${m === o.mat ? ' selected' : ''}>${m}</option>`).join('')}</select></label>
-      <label>Цвет <select name="color">${COLORS.map((c, i) => `<option value="${i}"${i === (o.color ?? 0) ? ' selected' : ''}>${colorName(i)}</option>`).join('')}</select></label>
-      <label>Кол-во <input name="qty" type="number" min="1" max="500" value="${o.qty || 1}"></label>
-      ${['review','pay','paycheck'].includes(o.status) ? `<label>Цена, AZN <input name="price" type="number" min="1" value="${o.price || mid}"></label>` : ''}
-      <label class="wide">Заметка для операторов <input name="note" value="${esc(o.note || '')}" maxlength="300" placeholder="видно только в панели"></label>
-      <div class="acts"><button type="button" class="btn-sm btn-primary" data-save="${o.id}">💾 Сохранить</button><button type="button" class="btn-sm" data-edit="${o.id}">Отмена</button></div>
-    </div>` : ''}
+    ${opsEditForm(o, mid)}
   </div>`;
 }
 // End-of-print camera frames are private until shown to the client, so the panel fetches them with its login.
@@ -3769,6 +3778,7 @@ $('ops-body').addEventListener('click', async e => {
   if (sv){
     const box = sv.closest('.ops-edit'), val = k => box.querySelector(`[name="${k}"]`)?.value;
     const ci = +val('color'), body = {id: sv.dataset.save, name: val('name'), mat: val('mat'), color: ci, colorName: colorName(ci), qty: +val('qty'), note: val('note')};
+    if (box.querySelector('[name="client"]')) body.client = val('client');
     if (box.querySelector('[name="price"]')) body.price = +val('price');
     sv.disabled = true;
     try { const r = await opsApi('/api/op/edit', body); toast(r.note || 'Сохранено'); opsEdit = null; } catch(err){ toast(err.message); sv.disabled = false; return; }
