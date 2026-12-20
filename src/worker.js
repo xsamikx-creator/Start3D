@@ -2103,8 +2103,8 @@ async function shopRequest(env, req, url) {
     const L = [ws ? `🎉 <b>Заявка на мастер-класс #${r.id}</b>` : course ? `🎓 <b>Запись на курс #${r.id}</b>` : `🛒 <b>Заявка из магазина #${r.id}</b>`, data.test ? '<i>(тест: магазин пока виден только операторам)</i>' : ''];
     for (const x of lines) L.push(`• ${esc(x.r.title)} × ${x.qty} — ${x.r.price ?? '?'} AZN${x.r.kind === 'course' && x.r.days ? ` (${x.r.days} дн.)` : ''}`);
     L.push(`<b>Итого: ${Math.round(total * 100) / 100} AZN</b>${deposit ? ` + залог за принтер ${deposit} AZN (вернём после курса)` : ''}`);
-    if (ws) L.push(`Формат: ${esc(data.fmt || '—')}${data.org ? ` — ${esc(data.org)}` : ''}`, `Участников: ${esc(data.count || '—')}, возраст: ${esc(data.ages || '—')}`,
-      `Дата: ${esc(data.start || 'как договоримся')}${data.time ? ` в ${esc(data.time)}` : ''}`, `Что печатаем: ${esc(data.item || '—')}`);
+    if (ws) L.push(`Формат: ${esc(data.fmt || '—')}`, `Участников: ${esc(data.count || '—')}, возраст: ${esc(data.ages || '—')}`,
+      `Дата: ${esc(data.start || 'как договоримся')}`, `Что печатаем: ${esc(data.item || '—')}`);
     else if (course) L.push(`Ребёнок: ${esc(data.child || '—')}${data.age ? `, ${esc(data.age)} лет` : ''}`, `Начало: ${esc(data.start || 'как договоримся')}`);
     L.push(`Клиент: ${esc(name)}, <code>${esc(phone)}</code>${data.contact ? `, ${esc(data.contact)}` : ''}`);
     if (course) { if (data.addr) L.push(`${ws ? 'Адрес проведения' : 'Привезти принтер'}: ${esc(data.addr)}`); }

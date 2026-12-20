@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com 'sha256-9a9Iek3CBswFk6w8Le8wrVJPU8x7ahOIy+7Max4S2P0=' 'sha256-6RLsV3Qq5+y+oLmfy39ig8oUXluhyjYmJxWpL9P6tFI='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com 'sha256-9a9Iek3CBswFk6w8Le8wrVJPU8x7ahOIy+7Max4S2P0=' 'sha256-122ROUKe5cZq0VWER+WGKKof3zoKF5LReOg4I+C2kr4='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
 <script>/* old copies of the site (GitHub Pages, workers.dev) open the real one */ if (/github\.io$|workers\.dev$/i.test(location.hostname)) location.replace("https://start3d.az/" + location.hash);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -1202,7 +1202,8 @@ ws_time:['Vaxt','Время','Час','Time'],
 ws_item:['Nə çap edirik','Что печатаем','Що друкуємо','What we print'],
 ws_item_key:['Brelok','Брелок','Брелок','Keychain'],
 ws_item_badge:['Nişan','Значок','Значок','Badge'],
-ws_item_any:['Aparıcının seçimi','На выбор ведущего','На вибір ведучого','Host\'s choice'],
+ws_item_toy:['Oyuncaq','Игрушка','Іграшка','Toy'],
+ws_item_any:['Razılaşmaya görə','По согласованию','За домовленістю','To be agreed'],
 ws_addr:['Keçirilmə ünvanı','Адрес проведения','Адреса проведення','Venue address'],
 nav_catalog:['Kataloq','Каталог','Каталог','Catalog'],
 nav_live:['Canlı','Эфир','Ефір','Live'],
@@ -3552,13 +3553,10 @@ function shopFormHtml(course){
     <label>${t('sh_name')}<input type="text" id="sh-name" autocomplete="name" maxlength="60"></label>
     <label>${t('sh_phone')}<input id="sh-phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="30" placeholder="050 000 00 00"></label>
     ${sel('sh-fmt', 'ws_fmt', ['ws_fmt_school','ws_fmt_kg','ws_fmt_bday','ws_fmt_event','ws_fmt_corp','ws_fmt_other'])}
-    <label>${t('ws_org')}<input type="text" id="sh-org" maxlength="100"></label>
     <label>${t('ws_count')}<input id="sh-count" type="number" inputmode="numeric" min="1" max="500"></label>
     <label>${t('ws_ages')}<input type="text" id="sh-ages" maxlength="20" placeholder="${t('ws_ages_ph')}"></label>
     <label>${t('ws_date')}<input id="sh-start" type="date"></label>
-    <label>${t('ws_time')}<input id="sh-time" type="time"></label>
-    ${sel('sh-item', 'ws_item', ['ws_item_key','ws_item_badge','ws_item_any'])}
-    <label>${t('ws_addr')}<input type="text" id="sh-addr" maxlength="200"></label>
+    ${sel('sh-item', 'ws_item', ['ws_item_key','ws_item_badge','ws_item_toy','ws_item_any'])}
     <label style="grid-column:1/-1">${t('sh_note')}<input type="text" id="sh-note" maxlength="500"></label></div>
     <div class="row"><button type="button" class="btn btn-primary" id="sh-send">${t('sh_send')}</button><span class="note" id="sh-msg"></span></div>`;
   return `<div class="shop-form">
