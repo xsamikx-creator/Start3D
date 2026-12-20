@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com 'sha256-9a9Iek3CBswFk6w8Le8wrVJPU8x7ahOIy+7Max4S2P0=' 'sha256-vZIVfDrF5VbdJjCul1YpiCbEX59hlnv1A+SWLJLd33U='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com 'sha256-9a9Iek3CBswFk6w8Le8wrVJPU8x7ahOIy+7Max4S2P0=' 'sha256-6RLsV3Qq5+y+oLmfy39ig8oUXluhyjYmJxWpL9P6tFI='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
 <script>/* old copies of the site (GitHub Pages, workers.dev) open the real one */ if (/github\.io$|workers\.dev$/i.test(location.hostname)) location.replace("https://start3d.az/" + location.hash);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -195,7 +195,8 @@ dl.specs dt{color:var(--muted)} dl.specs dd{margin:0;font-family:var(--f-mono);t
 .shop-cart .ln{display:flex;justify-content:space-between;gap:10px;align-items:center}
 .shop-cart .qty{display:inline-flex;align-items:center;gap:6px}.shop-cart .qty button{min-width:32px}
 .shop-form{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr))}
-.shop-form label{display:grid;gap:4px;font-size:13px;color:var(--muted)}
+.shop-form label{display:grid;gap:4px;font-size:13px;color:var(--muted);min-width:0}
+.shop-form input,.shop-form select{min-width:0;max-width:100%;width:100%;box-sizing:border-box}.shop-form input[type=date],.shop-form input[type=time]{-webkit-appearance:none;appearance:none;min-height:44px}
 .learn-steps{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr))}
 .learn-steps b{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--accent);color:var(--accent-ink);font-weight:800}
 .learn-steps h3{margin:10px 0 4px;font-size:17px}.learn-steps p{margin:0;color:var(--muted)}
@@ -1185,6 +1186,24 @@ learn_child:['Uşağın adı','Имя ребёнка','Ім\'я дитини','C
 learn_age:['Yaşı','Возраст','Вік','Age'],
 learn_start:['Başlanğıc','Начало','Початок','Start'],
 learn_addr:['Printeri hara gətirək','Куда привезти принтер','Куди привезти принтер','Where to bring the printer'],
+ws_fmt:['Format','Формат','Формат','Format'],
+ws_fmt_school:['Məktəb','Школа','Школа','School'],
+ws_fmt_kg:['Uşaq bağçası','Детский сад','Дитячий садок','Kindergarten'],
+ws_fmt_bday:['Ad günü','День рождения','День народження','Birthday party'],
+ws_fmt_event:['Tədbir / bayram','Мероприятие / праздник','Захід / свято','Event / party'],
+ws_fmt_corp:['Korporativ tədbir','Корпоратив','Корпоратив','Corporate event'],
+ws_fmt_other:['Digər','Другое','Інше','Other'],
+ws_org:['Məktəb / təşkilat (istəyə görə)','Школа / организация (необязательно)','Школа / організація (необов\'язково)','School / organisation (optional)'],
+ws_count:['İştirakçı sayı','Количество участников','Кількість учасників','Number of participants'],
+ws_ages:['Yaş aralığı','Возраст участников','Вік учасників','Participants\' ages'],
+ws_ages_ph:['məs. 7–10','напр. 7–10','напр. 7–10','e.g. 7–10'],
+ws_date:['Arzu olunan tarix','Желаемая дата','Бажана дата','Preferred date'],
+ws_time:['Vaxt','Время','Час','Time'],
+ws_item:['Nə çap edirik','Что печатаем','Що друкуємо','What we print'],
+ws_item_key:['Brelok','Брелок','Брелок','Keychain'],
+ws_item_badge:['Nişan','Значок','Значок','Badge'],
+ws_item_any:['Aparıcının seçimi','На выбор ведущего','На вибір ведучого','Host\'s choice'],
+ws_addr:['Keçirilmə ünvanı','Адрес проведения','Адреса проведення','Venue address'],
 nav_catalog:['Kataloq','Каталог','Каталог','Catalog'],
 nav_live:['Canlı','Эфир','Ефір','Live'],
 nav_free:['🎁 Pulsuz','🎁 Бесплатно','🎁 Безкоштовно','🎁 Free'],
@@ -3528,6 +3547,20 @@ function renderShop(){
   renderCart(); setTimeout(() => shopPreload(list), 800);
 }
 function shopFormHtml(course){
+  const sel = (id, key, opts) => `<label>${t(key)}<select id="${id}">${opts.map(o => `<option value="${o}">${t(o)}</option>`).join('')}</select></label>`;
+  if (course === 'workshop') return `<div class="shop-form">
+    <label>${t('sh_name')}<input type="text" id="sh-name" autocomplete="name" maxlength="60"></label>
+    <label>${t('sh_phone')}<input id="sh-phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="30" placeholder="050 000 00 00"></label>
+    ${sel('sh-fmt', 'ws_fmt', ['ws_fmt_school','ws_fmt_kg','ws_fmt_bday','ws_fmt_event','ws_fmt_corp','ws_fmt_other'])}
+    <label>${t('ws_org')}<input type="text" id="sh-org" maxlength="100"></label>
+    <label>${t('ws_count')}<input id="sh-count" type="number" inputmode="numeric" min="1" max="500"></label>
+    <label>${t('ws_ages')}<input type="text" id="sh-ages" maxlength="20" placeholder="${t('ws_ages_ph')}"></label>
+    <label>${t('ws_date')}<input id="sh-start" type="date"></label>
+    <label>${t('ws_time')}<input id="sh-time" type="time"></label>
+    ${sel('sh-item', 'ws_item', ['ws_item_key','ws_item_badge','ws_item_any'])}
+    <label>${t('ws_addr')}<input type="text" id="sh-addr" maxlength="200"></label>
+    <label style="grid-column:1/-1">${t('sh_note')}<input type="text" id="sh-note" maxlength="500"></label></div>
+    <div class="row"><button type="button" class="btn btn-primary" id="sh-send">${t('sh_send')}</button><span class="note" id="sh-msg"></span></div>`;
   return `<div class="shop-form">
     <label>${t('sh_name')}<input type="text" id="sh-name" autocomplete="name" maxlength="60"></label>
     <label>${t('sh_phone')}<input id="sh-phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="30" placeholder="050 000 00 00"></label>
@@ -3540,7 +3573,8 @@ function shopFormHtml(course){
 }
 async function shopSend(items, course){
   const v = id => ($(id) ? $(id).value.trim() : '');
-  const b = { items, name: v('sh-name'), phone: v('sh-phone'), addr: v('sh-addr'), note: v('sh-note'), deliv: v('sh-deliv'), child: v('sh-child'), age: v('sh-age'), start: v('sh-start'), lang };
+  const b = { items, name: v('sh-name'), phone: v('sh-phone'), addr: v('sh-addr'), note: v('sh-note'), deliv: v('sh-deliv'), child: v('sh-child'), age: v('sh-age'), start: v('sh-start'), lang,
+    fmt: $('sh-fmt') ? T[v('sh-fmt')][1] : undefined, org: v('sh-org'), count: v('sh-count'), ages: v('sh-ages'), time: v('sh-time'), item: $('sh-item') ? T[v('sh-item')][1] : undefined };
   if (!b.name || b.phone.replace(/\D/g, '').length < 9){ $('sh-msg').textContent = t('sh_need'); return; }
   $('sh-send').disabled = true;
   try {
@@ -3578,7 +3612,7 @@ function renderLearn(){
   const box = $('learn-form'), it = learnPick && shopItem(learnPick);
   box.hidden = !it;
   if (it){ const typed = {}; box.querySelectorAll('input,select').forEach(x => { if (x.id) typed[x.id] = x.value; }); // a language switch keeps what was typed
-    box.innerHTML = `<h2 style="margin:0">${esc(loc(it).title)} · <span class="mono">${money(it.price)}</span></h2>${shopFormHtml(true)}`;
+    box.innerHTML = `<h2 style="margin:0">${esc(loc(it).title)} · <span class="mono">${money(it.price)}</span></h2>${shopFormHtml(it.form === 'workshop' ? 'workshop' : true)}`;
     for (const [k, v] of Object.entries(typed)) if ($(k)) $(k).value = v;
     $('sh-send').onclick = () => shopSend([{id: it.id, qty: 1}], true); }
 }
@@ -3619,6 +3653,7 @@ function shopEditForm(it){
     ${f('title', 'Название', 'text', 'maxlength="120" required')}
     ${c ? '' : `<label>Категория<select name="cat">${['goods','filament','parts','printers'].map(k => `<option value="${k}" ${it.cat === k ? 'selected' : ''}>${t('cat_' + k)}</option>`).join('')}</select></label>`}
     ${f('price', 'Цена, AZN', 'number', 'min="0" step="0.01"')}
+    ${c ? `<label>Форма записи<select name="form"><option value="">Курс на дом (ребёнок, возраст, куда привезти принтер)</option><option value="workshop" ${it.form === 'workshop' ? 'selected' : ''}>Мастер-класс (формат, участники, дата, адрес)</option></select></label>` : ''}
     ${c ? f('days', 'Длительность, дней', 'number', 'min="1"') + f('deposit', 'Залог за принтер, AZN', 'number', 'min="0"') : f('stock', 'Остаток, шт. (0 — под заказ)', 'number', 'min="0"')}
     ${f('sort', 'Порядок (меньше — выше)', 'number')}
     <label class="wide">Описание<textarea name="descr" rows="3" maxlength="1500">${esc(it.descr || '')}</textarea></label>
@@ -3654,7 +3689,7 @@ function shopEditForm(it){
   if ($('shop-del')) $('shop-del').onclick = async () => { if (!confirm('Удалить «' + it.title + '»?')) return; try { await fetch('/api/op/shop/item/' + it.id, {method:'DELETE', headers:{'x-op': OPTOK}}); shopOpsRender(); } catch(e){ toast(e.message); } };
   form.onsubmit = async e => {
     e.preventDefault(); const d = new FormData(form), b = { kind: it.kind };
-    for (const k of ['title','cat','price','days','deposit','stock','sort','descr']) if (d.has(k)) b[k] = d.get(k);
+    for (const k of ['title','cat','price','days','deposit','stock','sort','descr','form']) if (d.has(k)) b[k] = d.get(k);
     b.visible = !!d.get('visible');
     b.tr = Object.fromEntries(TR_L.map(([l]) => [l, { title: (d.get(`tr_${l}_title`) || '').trim(), descr: (d.get(`tr_${l}_descr`) || '').trim() }]));
     const svRows = $('sv-on') && $('sv-on').checked ? [...$('sv-list').children].filter(r => r.querySelector('.sv-l').value.trim()) : [];
