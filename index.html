@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com 'sha256-9a9Iek3CBswFk6w8Le8wrVJPU8x7ahOIy+7Max4S2P0=' 'sha256-Ni89PiZzZZvIX3YqQoMX42LFLHotUFTTUdSNlIfi6Qw='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com 'sha256-9a9Iek3CBswFk6w8Le8wrVJPU8x7ahOIy+7Max4S2P0=' 'sha256-vZIVfDrF5VbdJjCul1YpiCbEX59hlnv1A+SWLJLd33U='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
 <script>/* old copies of the site (GitHub Pages, workers.dev) open the real one */ if (/github\.io$|workers\.dev$/i.test(location.hostname)) location.replace("https://start3d.az/" + location.hash);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -2170,6 +2170,7 @@ function applyLang(){
   document.querySelectorAll('[data-ip]').forEach(el => el.placeholder = t(el.dataset.ip));
   document.querySelectorAll('#langs button').forEach(b => b.setAttribute('aria-pressed', b.dataset.lang === lang));
   renderSwatches(); visNote(); promoCheck(); renderCatalog(); renderQuote(); full();
+  if (typeof SHOP !== 'undefined' && SHOP.loaded){ if (route() === 'shop') renderShop(); if (route() === 'learn') renderLearn(); }
 }
 document.querySelectorAll('#langs button').forEach(b => b.onclick = () => { lang = b.dataset.lang; try { localStorage.setItem('s3d-lang', lang); } catch(e){} applyLang(); });
 /* skin: ?skin=a|b in the link, remembered per browser */
@@ -3469,7 +3470,9 @@ const shopItem = id => SHOP.items.find(x => x.id === +id);
 const SHOP_PICK = {};
 const varOf = (it, vid) => (it.vars || []).find(v => v.id === +vid);
 const pickedVar = it => { if (!(it.vars || []).length) return null; const v = varOf(it, SHOP_PICK[it.id]); return v || it.vars.find(x => x.stock !== 0) || it.vars[0]; };
-const lineTitle = x => x.v ? `${x.it.title} — ${x.v.label}` : x.it.title;
+// the item in the visitor's language: a translation filled in the panel, otherwise the main title / description / photo
+const loc = it => { const x = (it.tr || {})[lang] || {}; return { title: x.title || it.title, descr: x.descr || it.descr, photo: x.photo || it.photo }; };
+const lineTitle = x => x.v ? `${loc(x.it).title} — ${x.v.label}` : loc(x.it).title;
 const linePrice = x => (x.v && x.v.price != null ? x.v.price : x.it.price) || 0;
 const money = v => v == null ? '—' : (Math.round(v * 100) / 100) + ' AZN';
 function cartLines(){ return Object.entries(CART).map(([k, q]) => { const [id, vid] = k.split(':'), it = shopItem(id); return { k, it, q, v: it && vid ? varOf(it, vid) : null, vid: +vid || 0 }; })
@@ -3491,9 +3494,9 @@ const shopPhoto = (it, icon) => `<div class="ph${it.photo ? '' : ' empty'}">${it
 const CAT_ICON = { goods:'🧩', filament:'🧵', parts:'🔩', printers:'🖨', course:'🎓' };
 function shopCardHtml(it){
     const v = pickedVar(it), key = v ? it.id + ':' + v.id : String(it.id), out = v && v.stock === 0;
-    const price = v && v.price != null ? v.price : it.price, stock = v ? v.stock : it.stock;
-    return `<div class="panel shop-card" data-sid="${it.id}">${shopPhoto({photo: (v && v.photo) || it.photo}, CAT_ICON[it.cat] || '🧩')}
-    <div><h3>${esc(it.title)}${it.visible ? '' : ' <span class="pill">скрыт</span>'}</h3><p>${esc(it.descr)}</p>
+    const price = v && v.price != null ? v.price : it.price, stock = v ? v.stock : it.stock, L = loc(it);
+    return `<div class="panel shop-card" data-sid="${it.id}">${shopPhoto({photo: (v && v.photo) || L.photo}, CAT_ICON[it.cat] || '🧩')}
+    <div><h3>${esc(L.title)}${it.visible ? '' : ' <span class="pill">скрыт</span>'}</h3><p>${esc(L.descr)}</p>
       ${v ? `<div class="vars">${it.vars.map(x => `<button type="button" class="${x.stock === 0 ? 'out' : ''}" data-var="${it.id}:${x.id}" aria-pressed="${x.id === v.id}" ${x.stock === 0 ? `title="${t('sh_out')}"` : ''}>${esc(x.label)}</button>`).join('')}</div>` : ''}</div>
     <div class="buy"><span class="pr mono">${money(price)}</span><span class="note">${out ? t('sh_out') : stock > 0 ? t('sh_stock') : t('sh_order')}</span>
       <button type="button" class="btn-sm ${CART[key] || out ? '' : 'btn-primary'}" data-add="${key}" ${out ? 'disabled' : ''}>${out ? t('sh_out') : CART[key] ? t('sh_in_cart', {n: CART[key]}) : t('sh_add')}</button></div></div>`; }
@@ -3565,15 +3568,17 @@ function renderLearn(){
   if (!SHOP.loaded){ $('learn-grid').innerHTML = '<p class="note">…</p>'; return; }
   shopTestNote('learn-test');
   const list = SHOP.items.filter(x => x.kind === 'course' && (x.visible || SHOP.op));
-  $('learn-grid').innerHTML = list.length ? list.map(it => `<div class="panel shop-card">${shopPhoto(it, '🎓')}
-    <div><h3>${esc(it.title)}${it.visible ? '' : ' <span class="pill">скрыт</span>'}</h3><p>${esc(it.descr)}</p>
+  $('learn-grid').innerHTML = list.length ? list.map(it => { const L = loc(it); return `<div class="panel shop-card">${shopPhoto(L, '🎓')}
+    <div><h3>${esc(L.title)}${it.visible ? '' : ' <span class="pill">скрыт</span>'}</h3><p>${esc(L.descr)}</p>
       ${it.deposit ? `<p class="note" style="margin-top:6px">${t('learn_deposit', {n: it.deposit})}</p>` : ''}</div>
     <div class="buy"><span class="pr mono">${money(it.price)}</span>${it.days ? `<span class="note">${t('learn_days', {n: it.days})}</span>` : ''}
-      <button type="button" class="btn-sm btn-primary" data-learn="${it.id}">${t('learn_go')}</button></div></div>`).join('')
+      <button type="button" class="btn-sm btn-primary" data-learn="${it.id}">${t('learn_go')}</button></div></div>`; }).join('')
     : `<p class="note">${t('sh_empty')}</p>`;
   const box = $('learn-form'), it = learnPick && shopItem(learnPick);
   box.hidden = !it;
-  if (it){ box.innerHTML = `<h2 style="margin:0">${esc(it.title)} · <span class="mono">${money(it.price)}</span></h2>${shopFormHtml(true)}`;
+  if (it){ const typed = {}; box.querySelectorAll('input,select').forEach(x => { if (x.id) typed[x.id] = x.value; }); // a language switch keeps what was typed
+    box.innerHTML = `<h2 style="margin:0">${esc(loc(it).title)} · <span class="mono">${money(it.price)}</span></h2>${shopFormHtml(true)}`;
+    for (const [k, v] of Object.entries(typed)) if ($(k)) $(k).value = v;
     $('sh-send').onclick = () => shopSend([{id: it.id, qty: 1}], true); }
 }
 document.addEventListener('click', e => {
@@ -3606,6 +3611,7 @@ async function shopOpsRender(){
   $('shop-ops').querySelectorAll('[data-snew]').forEach(b => b.onclick = () => shopEditForm({kind: b.dataset.snew, cat: 'goods', visible: true}));
   $('shop-ops').querySelectorAll('[data-sedit]').forEach(b => b.onclick = () => shopEditForm(shopItem(b.dataset.sedit)));
 }
+const TR_L = [['az', '🇦🇿 Azərbaycan'], ['ru', '🇷🇺 Русский'], ['uk', '🇺🇦 Українська'], ['en', '🇬🇧 English']];
 function shopEditForm(it){
   const c = it.kind === 'course', f = (k, l, type, extra) => `<label>${l}<input name="${k}" type="${type || 'text'}" value="${esc(it[k] ?? '')}" ${extra || ''}></label>`;
   $('shop-edit').innerHTML = `<form class="panel" id="shop-form"><h3 class="wide" style="margin:0">${it.id ? 'Изменить' : 'Новый'} ${c ? 'курс' : 'товар'}</h3>
@@ -3618,6 +3624,12 @@ function shopEditForm(it){
     <label><span><input type="checkbox" name="visible" ${it.visible !== false ? 'checked' : ''}> показывать на сайте</span></label>
     <label>Фото (JPG/PNG)<input type="file" name="photo" accept="image/*"></label>
     <label><span><input type="checkbox" name="nobg" checked> убрать фон вокруг товара</span></label>
+    <div class="wide"><b>Другие языки</b><p class="note" style="margin:2px 0 6px">Что не заполнено — показывается основное название, описание и фото выше.</p>
+      ${TR_L.map(([l, name]) => { const x = (it.tr || {})[l] || {}; return `<details class="panel" style="margin:6px 0;padding:8px 12px" ${x.title || x.descr || x.photo ? 'open' : ''}><summary><b>${name}</b>${x.title || x.descr ? ' ✓ текст' : ''}${x.photo ? ' ✓ фото' : ''}</summary>
+        <label>Название<input name="tr_${l}_title" maxlength="120" value="${esc(x.title || '')}"></label>
+        <label>Описание<textarea name="tr_${l}_descr" rows="3" maxlength="1500">${esc(x.descr || '')}</textarea></label>
+        <label>Фото для этого языка<input type="file" name="tr_${l}_photo" accept="image/*"></label>
+        ${x.photo ? `<label><span><img src="${esc(x.photo)}" alt="" style="height:40px;vertical-align:middle;border-radius:6px"> <input type="checkbox" name="tr_${l}_nophoto"> убрать, показывать основное</span></label>` : ''}</details>`; }).join('')}</div>
     ${c ? '' : `<div class="wide"><label><span><input type="checkbox" id="sv-on" ${(it.vars || []).length ? 'checked' : ''}> есть разновидности (например, сопло 0.2 / 0.4 / 0.8)</span></label>
       <div id="sv-box" ${(it.vars || []).length ? '' : 'hidden'}><p class="note" style="margin:4px 0 0">У каждой — свой параметр, цена, остаток и фото (нажмите на квадрат). Остаток 0 — на сайте серым «нет в наличии», пусто — под заказ. Пустая цена — берётся цена товара. На сайте выбираются только эти строки, поэтому добавьте все варианты, включая основной (например, и 0.8 тоже), а в названии товара параметр не пишите.</p>
       <div class="sv-row note" style="margin-top:8px"><span>Фото</span><span>Параметр</span><span>Цена, AZN</span><span>Остаток</span><span></span></div>
@@ -3643,6 +3655,7 @@ function shopEditForm(it){
     e.preventDefault(); const d = new FormData(form), b = { kind: it.kind };
     for (const k of ['title','cat','price','days','deposit','stock','sort','descr']) if (d.has(k)) b[k] = d.get(k);
     b.visible = !!d.get('visible');
+    b.tr = Object.fromEntries(TR_L.map(([l]) => [l, { title: (d.get(`tr_${l}_title`) || '').trim(), descr: (d.get(`tr_${l}_descr`) || '').trim() }]));
     const svRows = $('sv-on') && $('sv-on').checked ? [...$('sv-list').children].filter(r => r.querySelector('.sv-l').value.trim()) : [];
     if ($('sv-on')) b.vars = svRows.map(r => ({ id: +r.dataset.vid || 0, label: r.querySelector('.sv-l').value.trim(), price: r.querySelector('.sv-p').value, stock: r.querySelector('.sv-s').value }));
     const up = async (url, file) => { const pic = await shrinkImage(file, 1200, !!d.get('nobg')); const u = await fetch(url, {method:'POST', headers:{'x-op': OPTOK, 'content-type': pic.type || 'image/png'}, body: pic}); if (!u.ok) toast('Фото не загрузилось'); };
@@ -3650,6 +3663,9 @@ function shopEditForm(it){
       const r = await opsApi('/api/op/shop/item' + (it.id ? '/' + it.id : ''), b);
       const file = d.get('photo');
       if (file && file.size) await up('/api/op/shop/photo/' + r.id, file);
+      for (const [l] of TR_L){ const lf = d.get(`tr_${l}_photo`);
+        if (lf && lf.size) await up(`/api/op/shop/lphoto/${r.id}/${l}`, lf);
+        else if (d.get(`tr_${l}_nophoto`)) await fetch(`/api/op/shop/lphoto/${r.id}/${l}`, {method:'DELETE', headers:{'x-op': OPTOK}}); }
       for (let i = 0; i < svRows.length; i++){ const f = svRows[i].querySelector('.sv-file').files[0]; if (f && r.varIds && r.varIds[i]) await up('/api/op/shop/vphoto/' + r.varIds[i], f); }
       toast('Сохранено'); shopOpsRender();
     } catch(err){ toast(err.message); }

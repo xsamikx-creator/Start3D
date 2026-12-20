@@ -44,6 +44,8 @@ const SCHEMA = [
   // variants of one item (nozzle 0.2 / 0.4 / 0.8…): each with its own price, stock and photo
   `CREATE TABLE IF NOT EXISTS shop_vars (id INTEGER PRIMARY KEY AUTOINCREMENT, item_id INTEGER NOT NULL, label TEXT NOT NULL, price REAL, stock INTEGER, photo BLOB, photo_v INTEGER DEFAULT 0, sort INTEGER DEFAULT 0)`,
   `CREATE TABLE IF NOT EXISTS shop_reqs (id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT, data TEXT, created_at INTEGER)`,
+  // an item's or course's title, description and photo in one language (az/ru/uk/en); an empty field falls back to the main one
+  `CREATE TABLE IF NOT EXISTS shop_i18n (item_id INTEGER NOT NULL, lang TEXT NOT NULL, title TEXT, descr TEXT, photo BLOB, photo_v INTEGER DEFAULT 0, PRIMARY KEY (item_id, lang))`,
 ];
 // Rate limits for what visitors can send (orders, files, applications): per IP address and time window.
 const LIMITS = { shop: [[5, 3600e3], [15, 864e5]], hit: [[40, 3600e3]], order: [[6, 3600e3], [20, 864e5]], file: [[40, 3600e3]], free: [[3, 3600e3]], small: [[20, 3600e3]], tg: [[60, 3600e3]] };
@@ -2040,7 +2042,25 @@ async function shopList(env, req, url) {
   if (!open && !op) return json({ open: false, items: [] });
   const rs = await env.DB.prepare(`SELECT id, kind, cat, title, descr, price, deposit, days, stock, visible, sort, photo_v FROM shop_items ${op ? '' : 'WHERE visible=1'} ORDER BY sort, id`).all();
   const vs = (await env.DB.prepare('SELECT id, item_id, label, price, stock, photo_v FROM shop_vars ORDER BY sort, id').all()).results;
-  return json({ open, op, items: rs.results.map((r) => ({ ...shopRow(r), vars: vs.filter((v) => v.item_id === r.id).map(varRow) })) });
+  const ts = (await env.DB.prepare('SELECT item_id, lang, title, descr, photo_v FROM shop_i18n').all()).results;
+  const trOf = (id) => Object.fromEntries(ts.filter((x) => x.item_id === id).map((x) => [x.lang, { title: x.title || '', descr: x.descr || '', photo: x.photo_v ? `/api/shop/lphoto/${id}/${x.lang}?v=${x.photo_v}` : '' }]));
+  return json({ open, op, items: rs.results.map((r) => ({ ...shopRow(r), tr: trOf(r.id), vars: vs.filter((v) => v.item_id === r.id).map(varRow) })) });
+}
+const TR_LANGS = ['az', 'ru', 'uk', 'en'];
+// translations sent from the panel or the inbox: { az: {title, descr}, … } — the text is replaced, a language photo stays
+async function shopSaveTr(env, id, tr) {
+  if (!tr || typeof tr !== 'object') return;
+  for (const l of TR_LANGS) {
+    const x = tr[l]; if (!x || typeof x !== 'object') continue;
+    await env.DB.prepare('INSERT INTO shop_i18n (item_id, lang, title, descr) VALUES (?,?,?,?) ON CONFLICT(item_id, lang) DO UPDATE SET title=excluded.title, descr=excluded.descr')
+      .bind(id, l, clip(x.title, 120), clip(x.descr, 1500)).run();
+  }
+}
+async function shopLangPhoto(env, id, l) {
+  const r = await env.DB.prepare('SELECT photo FROM shop_i18n WHERE item_id=? AND lang=?').bind(id, l).first();
+  if (!r || !r.photo) return new Response('none', { status: 404 });
+  const u = new Uint8Array(r.photo), type = u[0] === 0x89 ? 'image/png' : u[0] === 0x52 ? 'image/webp' : 'image/jpeg';
+  return new Response(u, { headers: { 'content-type': type, 'cache-control': 'public, max-age=31536000, immutable' } });
 }
 const varRow = (v) => ({ id: v.id, label: v.label, price: v.price, stock: v.stock, photo: v.photo_v ? `/api/shop/vphoto/${v.id}?v=${v.photo_v}` : '' });
 async function shopPhoto(env, id, vr) {
@@ -2115,7 +2135,7 @@ async function shopImport(env) {
       let id = prev ? +prev.split('|')[0] : 0;
       if (id && !(await env.DB.prepare('SELECT id FROM shop_items WHERE id=?').bind(id).first())) id = 0; // deleted in the panel
       if (e.delete) {
-        if (id) { await env.DB.prepare('DELETE FROM shop_items WHERE id=?').bind(id).run(); await env.DB.prepare('DELETE FROM shop_vars WHERE item_id=?').bind(id).run(); st.done.push(`🗑 ${key}`); }
+        if (id) { await env.DB.prepare('DELETE FROM shop_items WHERE id=?').bind(id).run(); await env.DB.prepare('DELETE FROM shop_vars WHERE item_id=?').bind(id).run(); await env.DB.prepare('DELETE FROM shop_i18n WHERE item_id=?').bind(id).run(); st.done.push(`🗑 ${key}`); }
         await env.DB.prepare('DELETE FROM kv WHERE k=?').bind('shopin:' + key).run(); continue;
       }
       if (prev && id && prev.split('|')[1] === eh) continue;
@@ -2124,6 +2144,11 @@ async function shopImport(env) {
       if (id) await env.DB.prepare('UPDATE shop_items SET kind=?, cat=?, title=?, descr=?, price=?, deposit=?, days=?, stock=?, visible=?, sort=?, updated_at=? WHERE id=?').bind(...vals, id).run();
       else id = (await env.DB.prepare('INSERT INTO shop_items (kind, cat, title, descr, price, deposit, days, stock, visible, sort, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?) RETURNING id').bind(...vals).first()).id;
       const p0 = await photo(e.photo); if (p0) await env.DB.prepare('UPDATE shop_items SET photo=?, photo_v=? WHERE id=?').bind(p0, now(), id).run();
+      // "tr": { "az": { "title", "descr", "photo" }, … } — the same item in other languages
+      if (e.tr && typeof e.tr === 'object') {
+        await shopSaveTr(env, id, e.tr);
+        for (const l of TR_LANGS) { const pl = e.tr[l] && (await photo(e.tr[l].photo)); if (pl) await env.DB.prepare('UPDATE shop_i18n SET photo=?, photo_v=? WHERE item_id=? AND lang=?').bind(pl, now(), id, l).run(); }
+      }
       // variants are matched by their label, so a variant keeps its id (and carts) when only its price or stock changes
       const old = (await env.DB.prepare('SELECT id, label FROM shop_vars WHERE item_id=?').bind(id).all()).results, keep = [];
       for (const [i, v] of (Array.isArray(e.vars) ? e.vars : []).slice(0, 40).entries()) {
@@ -2157,6 +2182,7 @@ async function opShop(env, req, url, p) {
     let id = +m[1];
     if (id) await env.DB.prepare('UPDATE shop_items SET kind=?, cat=?, title=?, descr=?, price=?, deposit=?, days=?, stock=?, visible=?, sort=?, updated_at=? WHERE id=?').bind(...vals, id).run();
     else id = (await env.DB.prepare('INSERT INTO shop_items (kind, cat, title, descr, price, deposit, days, stock, visible, sort, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?) RETURNING id').bind(...vals).first()).id;
+    await shopSaveTr(env, id, b.tr);
     // variants: the list sent replaces the old one (kept ones by id, so their photos stay); the answer gives their ids in order
     const varIds = [];
     if (Array.isArray(b.vars)) {
@@ -2172,7 +2198,17 @@ async function opShop(env, req, url, p) {
     }
     return json({ ok: true, id, varIds });
   }
-  if (m && m[1] && req.method === 'DELETE') { await env.DB.prepare('DELETE FROM shop_items WHERE id=?').bind(+m[1]).run(); await env.DB.prepare('DELETE FROM shop_vars WHERE item_id=?').bind(+m[1]).run(); return json({ ok: true }); }
+  if (m && m[1] && req.method === 'DELETE') { for (const q of ['DELETE FROM shop_items WHERE id=?', 'DELETE FROM shop_vars WHERE item_id=?', 'DELETE FROM shop_i18n WHERE item_id=?']) await env.DB.prepare(q).bind(+m[1]).run(); return json({ ok: true }); }
+  // a photo for one language: POST uploads it, DELETE goes back to the main photo
+  m = p.match(/^\/api\/op\/shop\/lphoto\/(\d+)\/(az|ru|uk|en)$/);
+  if (m && req.method === 'DELETE') { await env.DB.prepare('UPDATE shop_i18n SET photo=NULL, photo_v=0 WHERE item_id=? AND lang=?').bind(+m[1], m[2]).run(); return json({ ok: true }); }
+  if (m && req.method === 'POST') {
+    const buf = await req.arrayBuffer();
+    if (buf.byteLength > 900000) return json({ error: 'too_big' }, 413);
+    if (!['jpg', 'png', 'webp'].includes(sniffFile(buf, 'photo'))) return json({ error: 'bad_type' }, 400);
+    await env.DB.prepare('INSERT INTO shop_i18n (item_id, lang, photo, photo_v) VALUES (?,?,?,?) ON CONFLICT(item_id, lang) DO UPDATE SET photo=excluded.photo, photo_v=excluded.photo_v').bind(+m[1], m[2], buf, now()).run();
+    return json({ ok: true });
+  }
   m = p.match(/^\/api\/op\/shop\/(v?)photo\/(\d+)$/);
   if (m && req.method === 'POST') {
     const buf = await req.arrayBuffer();
@@ -2306,6 +2342,7 @@ export default {
       if (p === '/api/shop/inbox') return json(await memo('shopinbox', 15000, () => shopImport(env)));
       if (p === '/api/shop') return req.method === 'POST' ? shopRequest(env, req, url) : shopList(env, req, url);
       { const sp = p.match(/^\/api\/shop\/(v?)photo\/(\d+)$/); if (sp) return shopPhoto(env, +sp[2], !!sp[1]); }
+      { const lp = p.match(/^\/api\/shop\/lphoto\/(\d+)\/(az|ru|uk|en)$/); if (lp) return shopLangPhoto(env, +lp[1], lp[2]); }
       if (p === '/api/tl/week') return tlWeek(env);
       if (p === '/api/eta') return etaInfo(env);
       let tlm = p.match(/^\/api\/tl\/(\d+)\/(video|poster)$/);
