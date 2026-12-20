@@ -10,22 +10,22 @@
       "deposit": null,
       "visible": true,
       "sort": 1,
-      "photo": "shop-inbox/workshop-3d-ru.webp",
+      "photo": "shop-inbox/workshop-3d-ru-v2.webp",
       "tr": {
         "az": {
           "title": "İdeyan 3D-də — səyyar ustad dərsi",
           "descr": "Uşaqlar öz 3D modelini yaradır, rəngini seçir və adını əlavə edir. Sonra 3D printerin necə işlədiyini izləyir və şəxsi suvenir — brelok və ya nişan alırlar.\n\nPrinteri, materialları və dərs üçün lazım olan hər şeyi gətiririk. Aparıcı hər mərhələdə iştirakçılara kömək edir. Əvvəlcədən bacarıq tələb olunmur.\n\nMəktəb dərsləri, uşaq bayramları və tədbirlər üçün uyğundur. Müddəti və proqramı iştirakçıların yaşına və sayına görə seçirik. Hazır məmulatların təhvil vaxtını əvvəlcədən razılaşdırırıq.\n\nQiymət 20–60 AZN, razılaşma ilə: iştirakçıların sayından və ustad dərsinin mürəkkəbliyindən asılıdır.",
-          "photo": "shop-inbox/workshop-3d-az.webp"
+          "photo": "shop-inbox/workshop-3d-az-v2.webp"
         },
         "uk": {
           "title": "Твоя ідея в 3D — виїзний майстер-клас",
           "descr": "Діти створюють власну 3D-модель, обирають колір і додають своє ім'я. Потім спостерігають, як працює 3D-принтер, і отримують персональний сувенір — брелок або значок.\n\nПривозимо принтер, матеріали та все необхідне для заняття. Ведучий допомагає учасникам на кожному етапі. Попередні навички не потрібні.\n\nПідходить для шкільних занять, дитячих свят і заходів. Тривалість і програму підбираємо під вік і кількість учасників. Термін видачі готових виробів погоджуємо заздалегідь.\n\nЦіна 20–60 AZN, договірна: залежить від кількості учасників і складності майстер-класу.",
-          "photo": "shop-inbox/workshop-3d-uk.webp"
+          "photo": "shop-inbox/workshop-3d-uk-v2.webp"
         },
         "en": {
           "title": "Your Idea in 3D — mobile workshop",
           "descr": "Kids design their own 3D model, pick a colour and add their name. Then they watch the 3D printer at work and get a personal souvenir: a keychain or a badge.\n\nWe bring the printer, materials and everything needed for the session. The host helps participants at every step. No prior skills needed.\n\nGreat for school lessons, kids' parties and events. We tailor the length and programme to the age and number of participants. The date for handing over the finished items is agreed in advance.\n\nPrice 20–60 AZN, negotiable: depends on the number of participants and the complexity of the workshop.",
-          "photo": "shop-inbox/workshop-3d-en.webp"
+          "photo": "shop-inbox/workshop-3d-en-v2.webp"
         }
       }
     }
