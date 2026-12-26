@@ -319,7 +319,7 @@ function opText(o) {
 const PRINTERS = [
   { id: 'a1-1', name: 'A1', auto: true }, // 192.168.0.107, own camera 192.168.0.102
   { id: 'a1-2', name: 'A2', auto: true }, // 192.168.0.111 (the first printer), Imou camera 192.168.0.110
-  { id: 'a2l', name: 'A2L' }, // Tapo C110 camera 192.168.0.115 (it was on the Ender 3 V3)
+  { id: 'a2l', name: 'A2L' }, // 192.168.0.116, Tapo C110 camera 192.168.0.115 (it was on the Ender 3 V3)
   { id: 'a1-mini', name: 'A1 Mini' }, // on the way: add ip/serial/access code in bridge/config.json when it arrives
   // Ender 3 V3 sold (Dec 2026). K2 Plus sold (Dec 2026); the site still offers big parts and ABS/ASA (done on a closed printer)
 ];

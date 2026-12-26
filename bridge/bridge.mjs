@@ -38,6 +38,7 @@ function moveEnderCamera() {
   if (!ender) return;
   let a2l = list.find((p) => p?.id === 'a2l');
   if (!a2l) { a2l = { id: 'a2l', type: 'bambu', ip: '', accessCode: '' }; list.splice(list.indexOf(ender), 0, a2l); }
+  if (!a2l.ip) a2l.ip = '192.168.0.116'; // if the router changes it, the bridge finds the printer by its serial number
   const url = ender.video || ender.rtsp;
   if (url && !a2l.video && !a2l.rtsp)
     for (const k of ['video', 'rtsp', 'rotate', 'camera', 'stream', 'timelapse', 'videoWidth', 'videoFps', 'videoKbps', 'videoWarm']) if (ender[k] !== undefined) a2l[k] = ender[k];
@@ -851,7 +852,7 @@ for (const p of cfg.printers || []) {
   log(p.id, [p.ip && `${p.type || 'bambu'} ${p.ip}`, p.video && 'видеокамера'].filter(Boolean).join(' + '));
   if (p.type === 'bambu' && !(p.ip && p.accessCode)) log(p.id, 'впишите ip и accessCode этого принтера в config.json — пока работает только камера');
   if (p.ip && p.type === 'bambu' && !p.serial) { log(p.id, 'жду, пока принтер назовёт свой серийный номер (до минуты)…'); continue; }
-  if (p.ip && p.type === 'bambu') bambuStatus(p);
+  if (p.ip && p.type === 'bambu' && p.accessCode) bambuStatus(p);
   if (p.ip && p.type === 'creality') crealityStatus(p);
   if (p.video) videoStreamer(p);
   // a printer with a separate video camera uses only that camera (stills too); the built-in one is ignored
