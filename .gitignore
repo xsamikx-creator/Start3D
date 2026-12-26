@@ -1,4 +1,5 @@
 bridge/config.json
+bridge/config.backup.json
 bridge/node_modules/
 bridge/timelapses/
 bridge/jobs/

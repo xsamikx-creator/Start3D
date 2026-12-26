@@ -319,12 +319,12 @@ function opText(o) {
 const PRINTERS = [
   { id: 'a1-1', name: 'A1', auto: true }, // 192.168.0.107, own camera 192.168.0.102
   { id: 'a1-2', name: 'A2', auto: true }, // 192.168.0.111 (the first printer), Imou camera 192.168.0.110
-  { id: 'ender', name: 'Ender 3 V3' }, // 192.168.0.114, Tapo C110 camera 192.168.0.115
-  { id: 'a2l', name: 'A2L' }, // on the way: add ip/serial/access code in bridge/config.json when it arrives
-  { id: 'a1-mini', name: 'A1 Mini' }, // same
-  // K2 Plus sold (Dec 2026); the site still offers big parts and ABS/ASA (done on a closed printer)
+  { id: 'a2l', name: 'A2L' }, // Tapo C110 camera 192.168.0.115 (it was on the Ender 3 V3)
+  { id: 'a1-mini', name: 'A1 Mini' }, // on the way: add ip/serial/access code in bridge/config.json when it arrives
+  // Ender 3 V3 sold (Dec 2026). K2 Plus sold (Dec 2026); the site still offers big parts and ABS/ASA (done on a closed printer)
 ];
-const printerName = (pid) => (PRINTERS.find((p) => p.id === pid) || { name: pid }).name;
+const SOLD = { ender: 'Ender 3 V3', k2: 'K2 Plus' }; // names for their old orders
+const printerName = (pid) => PRINTERS.find((p) => p.id === pid)?.name || SOLD[pid] || pid;
 const STATUS_RU = { review: 'ждёт проверки', pay: 'ждёт оплаты', paycheck: 'проверить оплату', queue: 'в очереди', printing: 'печатается', post: 'постобработка', ready: 'готов к выдаче', done: 'выдан', rejected: 'отклонён' };
 const statusRu = (s) => STATUS_RU[s] || s;
 function opButtons(o) {
@@ -564,7 +564,7 @@ async function bridgeChunk(env, req, url, pid) {
    The bridge uploads an init segment per ffmpeg session and ~4 s media segments. Viewers only see segments
    that arrived at least DELAY ago, so playback always has footage ready and stays smooth. */
 const delayOf = (env, preview) => preview || env.STREAM_DELAY_MS === undefined || env.STREAM_DELAY_MS === '' ? STREAM_DELAY_MS : Number(env.STREAM_DELAY_MS) || 0;
-// The IP camera can be moved to another printer: /camto ender — viewers of Ender then get the video the bridge sends as a1-2.
+// The IP camera can be moved to another printer: /camto a1-mini — viewers of A1 Mini then get the video the bridge sends as a1-2.
 const CAM_HOME = 'a1-2'; // the Imou camera that can be moved with /camto
 // Where the IP camera stands now (default: on A2); /camto in the operators chat changes it.
 const CAM_AT_DEFAULT = 'a1-2'; // …and it films A2
@@ -699,8 +699,27 @@ async function bridgeBack(env) {
   const chat = await kvGet(env, 'operator_chat');
   if (chat) await tg(env, 'sendMessage', { chat_id: Number(chat), text: `✅ Мост снова на связи (не было ${Math.max(1, Math.round((now() - +down) / 60e3))} мин).` });
 }
+// Dec 2026: the Ender 3 V3 is sold, its Tapo camera films the A2L. Once: the camera keeps its rotation, the Ender's row
+// goes away, and if the movable IP camera stood on either of them it returns to its home printer.
+async function retireEnder(env) {
+  if (await kvGet(env, 'ender_sold')) return;
+  await kvSet(env, 'ender_sold', now());
+  const moved = await env.DB.prepare("SELECT k FROM kv WHERE k IN ('camsrc2:ender','camsrc2:a2l') AND v=?").bind(CAM_HOME).first();
+  await env.DB.batch([
+    env.DB.prepare("INSERT OR IGNORE INTO kv(k,v) SELECT 'rotate:a2l', v FROM kv WHERE k='rotate:ender'"),
+    // an outside print still open on it will never report its end
+    env.DB.prepare("UPDATE orders SET status='done' WHERE status='printing' AND json_extract(data,'$.ext') AND id IN (SELECT order_id FROM printers WHERE id='ender')"),
+    env.DB.prepare("DELETE FROM printers WHERE id='ender'"),
+    env.DB.prepare("DELETE FROM vid_seg WHERE pid='ender'"),
+    env.DB.prepare("DELETE FROM vid_init WHERE pid='ender'"),
+    env.DB.prepare("DELETE FROM cam_chunks WHERE pid='ender'"),
+    env.DB.prepare("DELETE FROM kv WHERE k IN ('rotate:ender','camsrc2:ender','vseq:ender','vdisc:ender','campreview:ender')"),
+    ...(moved ? [env.DB.prepare("DELETE FROM kv WHERE k LIKE 'camsrc2:%'")] : []),
+  ]);
+}
 async function bridgeBusy(env, req) {
   await swapA1Ids(env);
+  await retireEnder(env);
   await kvSet(env, 'bridge_seen', now());
   await bridgeBack(env);
   // a new bridge instance: remember when the server first saw it (server clock, the laptop's clock may differ)
@@ -1042,7 +1061,7 @@ async function onUpdate(env, u, origin) {
   if (ct) {
     if (String(chat.id) !== String(await kvGet(env, 'operator_chat')) && String(from.id) !== String(await adminId(env))) return;
     const arg = String(ct[1] || '').toLowerCase().replace(/\s/g, ''), pr = PRINTERS.find((x) => x.id === arg || x.name.toLowerCase().replace(/[\s#]/g, '') === arg.replace('#', ''));
-    if (!pr) return say(`IP-камера сейчас у: ${await (async () => { for (const x of PRINTERS) if ((await camSrc(env, x.id)) === CAM_HOME && x.id !== CAM_HOME) return x.name; return printerName(CAM_HOME); })()}\nПеренести: /camto k2 · /camto a1-2 · вернуть: /camto a1-1`);
+    if (!pr) return say(`IP-камера сейчас у: ${await (async () => { for (const x of PRINTERS) if ((await camSrc(env, x.id)) === CAM_HOME && x.id !== CAM_HOME) return x.name; return printerName(CAM_HOME); })()}\nПеренести: /camto a1-1 · /camto a1-mini · вернуть: /camto ${CAM_HOME}`);
     for (const x of PRINTERS) await kvSet(env, 'camsrc2:' + x.id, x.id === pr.id ? CAM_HOME : x.id === CAM_HOME ? '-' : x.id);
     return say(pr.id === CAM_HOME ? `📷 IP-камера снова снимает ${pr.name}.` : `📷 IP-камера теперь показывает ${pr.name}: клиент заказа на ${pr.name} увидит видео, когда заказ «Печатается».\nПоставьте камеру на ${pr.name}; поворот картинки: /rotate ${pr.id} …\nВернуть: /camto ${CAM_HOME}`);
   }
@@ -1802,8 +1821,8 @@ const OP_CMDS = [
   { command: 'bridge', description: 'Мост: состояние (с кнопками)' },
   { command: 'bridge_restart', description: 'Перезапустить мост' },
   { command: 'cam', description: 'Камеры принтеров' },
-  { command: 'camto', description: 'Перенести камеру на принтер: /camto ender' },
-  { command: 'rotate', description: 'Поворот камеры: /rotate ender cw' },
+  { command: 'camto', description: 'Перенести камеру на принтер: /camto a1-mini' },
+  { command: 'rotate', description: 'Поворот камеры: /rotate a2l cw' },
   { command: 'draw', description: 'Розыгрыш бесплатной печати сейчас' },
   { command: 'logout_all', description: 'Выйти из панели на всех устройствах' },
   { command: 'id', description: 'Telegram ID и ID чата' },

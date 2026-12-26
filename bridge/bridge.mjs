@@ -31,6 +31,24 @@ if (/workers\.dev/i.test(String(cfg.server || ''))) {
   cfg.server = 'https://start3d.az';
   try { const raw = fs.readFileSync(cfgPath, 'utf8'); fs.writeFileSync(cfgPath, raw.replace(/"server"\s*:\s*"[^"]*"/, '"server": "https://start3d.az"')); } catch {}
 }
+// Dec 2026: the Ender 3 V3 is sold and its Tapo camera now films the A2L. Move the camera settings over in config.json
+// and drop the Ender block (once: afterwards there is no "ender" block). The old file stays as config.backup.json.
+function moveEnderCamera() {
+  const list = Array.isArray(cfg.printers) ? cfg.printers : [], ender = list.find((p) => p?.id === 'ender');
+  if (!ender) return;
+  let a2l = list.find((p) => p?.id === 'a2l');
+  if (!a2l) { a2l = { id: 'a2l', type: 'bambu', ip: '', accessCode: '' }; list.splice(list.indexOf(ender), 0, a2l); }
+  const url = ender.video || ender.rtsp;
+  if (url && !a2l.video && !a2l.rtsp)
+    for (const k of ['video', 'rtsp', 'rotate', 'camera', 'stream', 'timelapse', 'videoWidth', 'videoFps', 'videoKbps', 'videoWarm']) if (ender[k] !== undefined) a2l[k] = ender[k];
+  cfg.printers = list.filter((p) => p !== ender);
+  try {
+    fs.copyFileSync(cfgPath, new URL('./config.backup.json', import.meta.url));
+    fs.writeFileSync(cfgPath, JSON.stringify(cfg, null, 2) + '\n');
+    console.log('config.json: Ender 3 убран' + (url ? ', его камера теперь у A2L' : '') + ' (старый файл — config.backup.json)');
+  } catch (e) { console.error('Не смог записать config.json:', e.message); }
+}
+moveEnderCamera();
 const SERVER = String(cfg.server || '').replace(/\/$/, '');
 const KEY = cfg.bridgeKey;
 if (!SERVER || !KEY || KEY.includes('ВСТАВЬТЕ')) {
@@ -831,6 +849,7 @@ pollBusy(); setInterval(pollBusy, 3000); // often, so an operator opening the ca
 for (const p of cfg.printers || []) {
   if (!p.id || (!p.ip && !p.video)) continue;
   log(p.id, [p.ip && `${p.type || 'bambu'} ${p.ip}`, p.video && 'видеокамера'].filter(Boolean).join(' + '));
+  if (p.type === 'bambu' && !(p.ip && p.accessCode)) log(p.id, 'впишите ip и accessCode этого принтера в config.json — пока работает только камера');
   if (p.ip && p.type === 'bambu' && !p.serial) { log(p.id, 'жду, пока принтер назовёт свой серийный номер (до минуты)…'); continue; }
   if (p.ip && p.type === 'bambu') bambuStatus(p);
   if (p.ip && p.type === 'creality') crealityStatus(p);

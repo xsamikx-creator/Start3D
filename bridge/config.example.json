@@ -10,6 +10,14 @@
       "accessCode": "8_ЦИФР_ACCESS_CODE_С_ЭКРАНА_СЕТЬ",
       "camera": "auto",
       "video": "rtsp://admin:SAFETY_CODE@IP_КАМЕРЫ:554/cam/realmonitor?channel=1&subtype=0"
+    },
+    {
+      "id": "a2l",
+      "type": "bambu",
+      "ip": "IP_ПРИНТЕРА_A2L",
+      "serial": "СЕРИЙНЫЙ_НОМЕР_С_ЭКРАНА_УСТРОЙСТВО",
+      "accessCode": "8_ЦИФР_ACCESS_CODE_С_ЭКРАНА_СЕТЬ",
+      "video": "rtsp://ЛОГИН:ПАРОЛЬ@192.168.0.115:554/stream1"
     }
   ]
 }
