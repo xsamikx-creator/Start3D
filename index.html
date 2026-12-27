@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com 'sha256-9a9Iek3CBswFk6w8Le8wrVJPU8x7ahOIy+7Max4S2P0=' 'sha256-TK5BJ8NZGiGAqzBuqZ+Cyr3CIggfMEs4PV00WYDP1ZI='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com 'sha256-9a9Iek3CBswFk6w8Le8wrVJPU8x7ahOIy+7Max4S2P0=' 'sha256-cHCWEC/lPz7cOi8fMG++juAkeZJL48sC7Yv9F0DlaAM='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
 <script>/* old copies of the site (GitHub Pages, workers.dev) open the real one */ if (/github\.io$|workers\.dev$/i.test(location.hostname)) location.replace("https://start3d.az/" + location.hash);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -703,6 +703,12 @@ html .lang-pr .langs button[aria-pressed="true"]{background:rgba(255,255,255,.08
 @media (max-width:520px){.mgl-ig span{display:none}.mgl-ig{padding-left:10px}.mgl{gap:10px;padding-right:12px}}
 @media (prefers-reduced-motion:reduce){.mgl::before,.mgl-chip .tr path,.mgl-chip .led{animation:none}}
 
+/* "Back": one step up, on every page but the home page */
+.nav-back{position:sticky;top:calc(env(safe-area-inset-top,0px) + 74px);z-index:4;width:max-content;max-width:100%;margin-top:14px;display:flex;align-items:center;gap:8px;min-height:44px;padding:0 18px 0 14px;
+  border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font-weight:600;font-size:15px;box-shadow:0 6px 18px rgba(0,0,0,.18);cursor:pointer}
+.nav-back span{color:var(--muted);font-weight:500}
+[data-skin="c"] .nav-back{background:#1B223D;border-color:#716BFF}
+
 /* timelapse cards and player */
 .tl-thumb{display:block;width:100%;padding:0;border:0;cursor:pointer;background:#0E1428;aspect-ratio:4/3}
 .tl-thumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
@@ -741,6 +747,7 @@ html .lang-pr .langs button[aria-pressed="true"]{background:rgba(255,255,255,.08
 <p class="srv-down" id="srv-down" data-i="srv_down" role="status" hidden></p>
 
 <div class="wrap">
+<button type="button" class="nav-back" id="nav-back" hidden></button>
 
 <!-- HOME -->
 <section id="view-home">
@@ -1137,6 +1144,8 @@ const TG = (() => {
 const LANGS = ['az','ru','uk','en'];
 /* [az, ru, uk, en] */
 const T = {
+go_back:['Geri','Назад','Назад','Back'],
+nav_home:['Ana səhifə','Главная','Головна','Home'],
 nav_new:['Sifariş ver','Заказать','Замовити','Order'],
 nav_shop:['Mağaza','Магазин','Магазин','Shop'],
 nav_learn:['Təlim','Обучение','Навчання','Courses'],
@@ -2982,6 +2991,7 @@ function renderTrack(){
   const tg = o.ch === 'tg';
   const fromOps = /^(ops|live)$/.test(FROM), opv = isOpView(o), tgTop = owner && tg && !o.tgLinked && o.server && !opv;
   $('t-tgtop').hidden = !tgTop && !opv;
+  $('t-backlink').hidden = true; // the common Back button at the top of the page leads to the same place
   $('t-backlink').href = opv ? '#' + (fromOps ? FROM : 'ops') : '#orders'; $('t-backlink').textContent = opv ? '← Панель' : t('back');
   if (opv){ // the operator sees the client's page, but the Telegram link is only for the client
     $('t-tgtop').innerHTML = `<div><b>👀 Вы смотрите как оператор</b><p>${o.tgLinked ? 'Клиент уже подключил Telegram к этому заказу.' : 'Чтобы клиент получал статусы в Telegram, отправьте ему эту ссылку — он нажмёт и подключит заказ к себе.'}</p></div><div class="row"><button type="button" class="btn" id="op-copy">🔗 Ссылка для клиента</button><a class="btn" href="#ops">← Панель</a></div>`;
@@ -3575,7 +3585,7 @@ async function shopSend(items, course){
     const j = await r.json().catch(() => ({}));
     if (!r.ok || !j.ok) throw new Error(j.error || r.status);
     shopSentId = j.id;
-    if (!course){ CART = {}; cartSave(); renderShop(); } else { learnPick = null; renderLearn(); }
+    if (!course){ CART = {}; cartSave(); renderShop(); } else goUp();
     toast(t('sh_sent', {n: j.id}));
   } catch(e){ $('sh-send').disabled = false; $('sh-msg').textContent = e.message === 'too_many' ? t('too_many') : t('sh_need'); }
 }
@@ -3596,7 +3606,9 @@ function renderLearn(){
   if (!SHOP.loaded){ $('learn-grid').innerHTML = '<p class="note">…</p>'; return; }
   shopTestNote('learn-test');
   const list = SHOP.items.filter(x => x.kind === 'course' && (x.visible || SHOP.op));
-  $('learn-grid').innerHTML = list.length ? list.map(it => { const L = loc(it); return `<div class="panel shop-card">${shopPhoto(L, '🎓')}
+  const one = list.find(x => x.id === learnPick); // a chosen course is a page of its own: only its card and the form
+  $('learn-grid').previousElementSibling.hidden = !!one;
+  $('learn-grid').innerHTML = list.length ? (one ? [one] : list).map(it => { const L = loc(it); return `<div class="panel shop-card">${shopPhoto(L, '🎓')}
     <div><h3>${esc(L.title)}${it.visible ? '' : ' <span class="pill">скрыт</span>'}</h3><p>${esc(L.descr)}</p>
       ${it.deposit ? `<p class="note" style="margin-top:6px">${t('learn_deposit', {n: it.deposit})}</p>` : ''}</div>
     <div class="buy"><span class="pr mono">${money(it.price)}</span>${it.days ? `<span class="note">${t('learn_days', {n: it.days})}</span>` : ''}
@@ -3614,7 +3626,7 @@ document.addEventListener('click', e => {
   const q = e.target.closest('[data-q]'); if (q){ const id = q.dataset.q, n = (CART[id] || 0) + +q.dataset.d; if (n > 0) CART[id] = n; else delete CART[id]; cartSave(); shopCardUpdate(id.split(':')[0]); renderCart(); return; }
   const vb = e.target.closest('[data-var]'); if (vb){ if (vb.classList.contains('out')) return; const [id, vid] = vb.dataset.var.split(':'); SHOP_PICK[id] = +vid; shopCardUpdate(id); return; }
   const c = e.target.closest('[data-cat]'); if (c){ shopCat = c.dataset.cat; renderShop(); return; }
-  const l = e.target.closest('[data-learn]'); if (l){ learnPick = +l.dataset.learn; renderLearn(); $('learn-form').scrollIntoView({behavior:'smooth', block:'start'}); return; }
+  const l = e.target.closest('[data-learn]'); if (l){ if (learnPick === +l.dataset.learn) $('learn-form').scrollIntoView({behavior:'smooth', block:'start'}); else location.hash = 'learn-' + l.dataset.learn; return; }
 });
 /* operators: items, courses, photos, open for everyone */
 let shopEdit = null;
@@ -3867,6 +3879,8 @@ function route(){
   if (h.startsWith('op-')){ OPTOK = h.slice(3); try { localStorage.setItem('s3d-op', OPTOK); } catch(e){} history.replaceState(null, '', location.pathname + location.search + '#ops'); return 'ops'; }
   if (h.startsWith('cam-')){ const parts = h.slice(4).split('-'); camTok = parts.pop(); camPid = parts.join('-'); return 'cam'; }
   if (h.startsWith('track-')){ const parts = h.slice(6).split('-'); trackId = parts.slice(0,2).join('-').toUpperCase(); trackCode = (parts[2] || '').toLowerCase(); return 'track'; }
+  if (/^learn-\d+$/.test(h)){ learnPick = +h.slice(6); return 'learn'; } // one course: its card and the sign-up form
+  if (h === 'learn') learnPick = null;
   return ROUTES.includes(h) ? h : 'home';
 }
 function sig(){
@@ -3884,7 +3898,7 @@ function full(){
   if (r === 'live' || r === 'home') renderLive();
   if (r === 'shop') renderShop();
   if (r === 'learn') renderLearn();
-  lastSig = sig(); live();
+  navBack(); lastSig = sig(); live();
 }
 function live(){
   document.querySelectorAll('[data-pct]').forEach(el => { const o = O(el.dataset.pct); if (o) el.textContent = Math.floor(o.progress*100) + '%'; });
@@ -3915,6 +3929,38 @@ function placeCam(r){
   if (r === 'cam' && scr.parentElement !== $('pc-holder')) $('pc-holder').appendChild(scr);
   if (r !== 'cam' && scr.parentElement !== camHome.parent) camHome.parent.insertBefore(scr, camHome.next);
 }
+/* ---------- Back: one step up ----------
+   camera → operator panel (the tab that was open) → home; a course → courses → home; an order → where it was opened from.
+   Every history entry remembers the page before it: if that is the page above, Back really goes back, otherwise the entry
+   is replaced, so the phone's own Back button never walks in circles. */
+const hashNow = () => location.hash.slice(1) || 'home';
+function upRoute(){
+  const r = route();
+  if (r === 'home') return '';
+  if (r === 'cam') return OPTOK ? 'ops' : 'home';
+  if (r === 'learn') return learnPick ? 'learn' : 'home';
+  if (r === 'track'){
+    const o = O(trackId);
+    if (['live','home','admin'].includes(FROM)) return FROM;
+    return FROM === 'ops' || (o && isOpView(o)) ? (OPTOK ? 'ops' : 'home') : 'orders';
+  }
+  return 'home';
+}
+function goUp(){
+  const up = upRoute(), st = history.state || {}; if (!up) return;
+  if (st.prev === up){ history.back(); return; }
+  navKeep = st.prev || ''; location.replace('#' + up);
+}
+function navBack(){
+  const up = upRoute(), b = $('nav-back'); b.hidden = !up;
+  if (up) b.innerHTML = `← ${t('go_back')} <span>· ${esc(t('nav_' + up))}</span>`;
+}
+let navKeep = null, navLast = hashNow();
+window.addEventListener('hashchange', () => {
+  if (!history.state || history.state.prev === undefined) history.replaceState({prev: navKeep !== null ? navKeep : navLast}, '');
+  navKeep = null; navLast = hashNow();
+});
+$('nav-back').onclick = goUp;
 function show(){
   // real site: the demo operator panel doesn't exist, and the real one only for a logged-in operator
   const REAL = SERVER || /(^|\.)start3d\.az$|workers\.dev$/.test(location.hostname);
@@ -4234,7 +4280,7 @@ if (TG){
   TG.post('web_app_expand'); TG.post('web_app_ready');
   const back = () => TG.post('web_app_setup_back_button', {is_visible: route() !== 'home'});
   window.addEventListener('hashchange', back); back();
-  TG.on('back_button_pressed', () => { if (history.length > 1) history.back(); else location.hash = 'home'; });
+  TG.on('back_button_pressed', goUp); // Telegram's own Back does the same as the button on the page
   // links to other sites open outside the Mini App; t.me links open right in Telegram
   document.addEventListener('click', e => {
     const a = e.target.closest('a[href]'); if (!a || a.hasAttribute('download') || a.dataset.dl) return;
