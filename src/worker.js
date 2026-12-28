@@ -200,7 +200,7 @@ async function tg(env, method, body) {
 async function kvGet(env, k) { const r = await env.DB.prepare('SELECT v FROM kv WHERE k=?').bind(k).first(); return r ? r.v : null; }
 async function kvSet(env, k, v) { await env.DB.prepare('INSERT INTO kv(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v').bind(k, String(v)).run(); }
 
-const MIN_ORDER = 15; // AZN, the smallest paid order (courier included)
+const MIN_ORDER = 10; // AZN, the smallest paid order (Dec 2026: 10 AZN)
 // catalog price list (AZN) — the site shows the same numbers, but only these are charged
 const CATALOG_PRICES = { cat_stand: 15, cat_hooks: 15, cat_pot: 22, cat_esp: 15, cat_mdb: 16, cat_head: 18 };
 const deposit = (env, price) => Math.round((price * (Number(env.DEPOSIT_PCT) || 50)) / 100);
