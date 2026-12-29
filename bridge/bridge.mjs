@@ -715,6 +715,9 @@ try {
 const TL_EVERY_MS = (cfg.timelapseSeconds || 8) * 1000; // fallback when the printer reports no layers
 const TL_SHORT_MIN = cfg.timelapseShortMinutes || 45, TL_SHORT_FRAMES = cfg.timelapseShortFrames || 240;
 const TL_MAX_FRAMES = 1500, TL_KEEP_DAYS = cfg.timelapseKeepDays || 30;
+// Every print gets about TL_TARGET frames spread over its whole time (plus a frame on each new layer). Before the first
+// layer (heating, bed levelling: 10+ min on the A2L) only one frame every TL_PREP_MS, so the preparation is a short intro.
+const TL_TARGET = cfg.timelapseFrames || 300, TL_PREP_MS = 60000;
 const stamp = (t) => { const d = new Date(t), z = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}_${z(d.getHours())}-${z(d.getMinutes())}`; };
 function ffmpegRun(args) {
   return new Promise((resolve, reject) => {
@@ -797,14 +800,15 @@ function timelapse(p) {
       if (!sess) begin();
       if (sess && !sess.order && ORDERS[p.id]) sess.order = ORDERS[p.id];
       if (!running()) return;
-      const layer = S().layer_num;
-      // Short prints have few layers, so one frame per layer looks jerky: for a print under ~45 min we also take frames
-      // by time, aiming at ~TL_SHORT_FRAMES frames over the whole print (but not more often than every 3 s).
-      const left = +S().mc_remaining_time || 0, total = (Date.now() - sess.started) / 60e3 + left;
-      const every = left > 0 && total <= TL_SHORT_MIN ? Math.max(3000, (total * 60e3) / TL_SHORT_FRAMES) : 0;
-      if (layer > 0 && layer !== sess.lastLayer && (layer % sess.every === 0 || layer - sess.lastLayer >= sess.every)) { sess.lastLayer = layer; grab(); }
-      else if (every && Date.now() - sess.lastAt >= every) grab();
-      else if (!(layer > 0) && Date.now() - sess.lastAt >= TL_EVERY_MS * sess.every) grab();
+      const layer = S().layer_num, since = Date.now() - sess.lastAt;
+      if (!(layer > 0)) { if (since >= TL_PREP_MS) grab(); return; } // preparation: a frame a minute
+      // Frames by time as well as by layer: a flat part has few layers (a 2.5 h print with ~25 layers made a 2-second
+      // video), a short print too. ~TL_TARGET frames over the whole print, every 3 s at most, every 2 min at least.
+      if (!sess.printAt) sess.printAt = Date.now();
+      const left = +S().mc_remaining_time || 0, total = (Date.now() - sess.printAt) / 60e3 + left;
+      const every = left > 0 ? Math.min(120000, Math.max(3000, (total * 60e3) / TL_TARGET)) : 20000;
+      if (layer !== sess.lastLayer && (layer % sess.every === 0 || layer - sess.lastLayer >= sess.every)) { sess.lastLayer = layer; grab(); }
+      else if (since >= every * sess.every) grab();
     } else if (sess) {
       if (['FINISH', 'FAILED'].includes(st)) finish(st);
       else if (!offSince) offSince = Date.now();
