@@ -125,6 +125,7 @@ const TX = {
   free_won: ['🎉 Təbrik edirik! Bu günün pulsuz çapını siz qazandınız. Sifariş {id} növbəyə əlavə olundu — çapa canlı baxa bilərsiniz.', '🎉 Поздравляем! Бесплатная печать дня — ваша. Заказ {id} уже в очереди, печать можно будет смотреть вживую.', '🎉 Вітаємо! Безкоштовний друк дня — ваш. Замовлення {id} уже в черзі, друк можна буде дивитися наживо.', '🎉 Congratulations! Today\'s free print is yours. Order {id} is queued — you can watch it print live.'],
   free_approved: ['✅ Müraciətiniz №{n} təsdiqləndi və {d} saat 20:00 seçiminə daxil edildi. Qalibi seçən kimi cavab bura gələcək. Uğurlar! 🍀', '✅ Ваша заявка №{n} одобрена и участвует в розыгрыше {d} в 20:00. Как только выберем победителя — вы получите ответ сюда. Желаем удачи! 🍀', '✅ Вашу заявку №{n} схвалено, вона бере участь у розіграші {d} о 20:00. Щойно оберемо переможця — ви отримаєте відповідь сюди. Бажаємо удачі! 🍀', '✅ Your application #{n} is approved and is in the {d} draw at 20:00. As soon as we pick the winner, you\'ll get an answer here. Good luck! 🍀'],
   free_lost: ['Bu gün qalib başqası oldu. Sabah yenidən müraciət edin — hər gün yeni qalib! Məsləhət: kiçik, maraqlı model şansı artırır.', 'Сегодня повезло другому. Подайте заявку завтра — каждый день новый победитель! Совет: небольшая интересная модель повышает шансы.', 'Сьогодні пощастило іншому. Подайте заявку завтра — щодня новий переможець! Порада: невелика цікава модель підвищує шанси.', 'Someone else won today. Apply again tomorrow — a new winner every day! Tip: a small, interesting model improves your chances.'],
+  free_moved: ['Bu gün cəmi bir iştirakçı oldu, ona görə tirajı sabaha keçirdik — müraciətiniz sabahkı tirajda iştirak edir.', 'Сегодня был всего один участник, поэтому розыгрыш перенесён на завтра — ваша заявка участвует в завтрашнем розыгрыше.', 'Сьогодні був лише один учасник, тому розіграш перенесено на завтра — ваша заявка бере участь у завтрашньому розіграші.', 'There was only one entry today, so the draw moves to tomorrow — your entry takes part in tomorrow\'s draw.'],
   free_no: ['Bu günün müraciəti qaydalara uyğun gəlmədi (ölçü, çəki və ya məzmun). Sabah başqa modellə cəhd edin.', 'Сегодняшняя заявка не подошла под правила (размер, вес или содержание). Попробуйте завтра с другой моделью.', 'Сьогоднішня заявка не підійшла під правила (розмір, вага чи зміст). Спробуйте завтра з іншою моделлю.', 'Today\'s application didn\'t fit the rules (size, weight or content). Try again tomorrow with another model.'],
   me_phone: ['Botda saxlanmış nömrəniz: {p}. Bu nömrə ilə sifarişlər avtomatik bura gəlir (indi qoşulu: {n}). Saytda eyni nömrəni yazın.', 'Ваш номер в боте: {p}. Заказы на этот номер приходят сюда автоматически (сейчас привязано: {n}). На сайте указывайте этот же номер.', 'Ваш номер у боті: {p}. Замовлення на цей номер надходять сюди автоматично (зараз прив\'язано: {n}). На сайті вказуйте цей самий номер.', 'Your number in the bot: {p}. Orders with this number arrive here automatically (linked now: {n}). Use the same number on the site.'],
   me_none: ['Nömrəniz hələ saxlanmayıb. Aşağıdakı düyməni basın — bundan sonra bu nömrəyə olan sifarişlər özü gələcək.', 'Номер ещё не сохранён. Нажмите кнопку ниже — после этого заказы на ваш номер будут приходить сами.', 'Номер ще не збережено. Натисніть кнопку нижче — після цього замовлення на ваш номер надходитимуть самі.', 'Your number is not saved yet. Press the button below — then orders with your number will arrive by themselves.'],
@@ -1958,6 +1959,7 @@ async function freePhoto(env, id, n) {
   return orderPhoto(env, id, o.code, n);
 }
 
+const FREE_MIN_ENTRIES = 2; // fewer approved entries → no draw that day
 async function drawFree(env, origin, day, manual) {
   if (await kvGet(env, 'free_drawn:' + day)) return { msg: `Розыгрыш за ${day} уже проведён.` };
   const all = (await env.DB.prepare('SELECT * FROM free_apps WHERE day=?').bind(day).all()).results;
@@ -1967,6 +1969,20 @@ async function drawFree(env, origin, day, manual) {
     const msg = `🎁 Розыгрыш ${day}: нет одобренных заявок (всего ${all.length}, ждут проверки ${all.filter((a) => a.status === 'new').length}).` + (manual ? '' : ' Одобрите заявки и отправьте /draw.');
     if (!manual && chat) await tg(env, 'sendMessage', { chat_id: Number(chat), text: msg });
     return { msg, posted: !manual };
+  }
+  // Samir, Jan 2027: no draw with a single participant — at least 2 approved entries. The evening draw moves today's
+  // entries to tomorrow (their owners are told); a manual /draw only reports it.
+  if (pool.length < FREE_MIN_ENTRIES) {
+    if (manual) return { msg: `🎁 Розыгрыш ${day}: одобренных заявок ${pool.length}, нужно минимум ${FREE_MIN_ENTRIES}. Розыгрыш не проводится.` };
+    const next = bakuDay(Date.parse(day + 'T12:00:00+04:00') + 864e5);
+    const moved = [];
+    for (const a of all.filter((x) => ['ok', 'new'].includes(x.status))) {
+      const r = await env.DB.prepare('UPDATE OR IGNORE free_apps SET day=? WHERE id=?').bind(next, a.id).run(); // a second entry from the same phone tomorrow wins over the moved one
+      if (r.meta?.changes) { moved.push(a); if (a.tg_chat_id) await tg(env, 'sendMessage', { chat_id: a.tg_chat_id, text: tx('free_moved', a.lang) }); }
+    }
+    const msg = `🎁 Розыгрыш ${day} не проведён: одобренных заявок ${pool.length}, нужно минимум ${FREE_MIN_ENTRIES}. ${moved.length ? `Заявки (${moved.length}) перенесены на ${next}.` : ''}`;
+    if (chat) await tg(env, 'sendMessage', { chat_id: Number(chat), text: msg });
+    return { msg, posted: true };
   }
   const win = pool[crypto.getRandomValues(new Uint32Array(1))[0] % pool.length];
   // claim the day atomically: of two draws running at the same moment only one gets the row
