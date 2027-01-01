@@ -1704,6 +1704,13 @@ async function opAction(env, origin, o, act, x = {}) {
   if (act === 'c' && o.status === 'review') { n = await setStatus(env, id, { status: 'pay', price: base }); await notifyClient(env, origin, n, 'confirmed'); note = `Цена подтверждена: ${base} AZN`; }
   else if (act === 'r' && o.status === 'review') { n = await setStatus(env, id, { status: 'rejected', reason: x.reason ? clip(x.reason, 200) : TX.rj_geo[1] }); await notifyClient(env, origin, n, 'rejected', { w: x.reason ? clip(x.reason, 200) : tx('rj_geo', n.lang) }); note = 'Отклонён'; }
   else if (act === 'p' && ['pay', 'paycheck'].includes(o.status)) { n = await setStatus(env, id, { status: 'queue' }); await notifyClient(env, origin, n, 'paid'); note = 'Оплата отмечена'; }
+  else if (act === 'arc' && JSON.parse(o.data || '{}').ext && o.status !== 'done') { // an outside print the operator is done with (e.g. printed for himself): out of the active list
+    const d = JSON.parse(o.data || '{}'); d.extEnd = d.extEnd || 'archived';
+    // a print still running keeps its printer link, so the bridge doesn't open it again as a new outside print
+    const pr = d.printer && (await env.DB.prepare('SELECT status FROM printers WHERE id=? AND order_id=?').bind(d.printer, id).first());
+    if (JSON.parse(pr?.status || '{}').state !== 'RUNNING') await freePrinter(env, id);
+    n = await setStatus(env, id, { status: 'done', data: JSON.stringify(d) }); note = 'Убрано в архив';
+  }
   else if (act === 'sp' && o.status === 'queue' && PRINTERS.some((p) => p.id === x.pid)) {
     const d = JSON.parse(o.data || '{}'); d.printer = x.pid;
     n = await setStatus(env, id, { status: 'printing', data: JSON.stringify(d) });

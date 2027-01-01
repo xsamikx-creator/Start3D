@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com 'sha256-9a9Iek3CBswFk6w8Le8wrVJPU8x7ahOIy+7Max4S2P0=' 'sha256-Ktt7ifYvegqdFyti2PoKBgovSafP6sj6oqRd7KbTHlU='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com 'sha256-9a9Iek3CBswFk6w8Le8wrVJPU8x7ahOIy+7Max4S2P0=' 'sha256-xQ4LGROS0jRd+F8VnK/K3qUzB/r5SxSgUljje8hdvhI='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
 <script>/* old copies of the site (GitHub Pages, workers.dev) open the real one */ if (/github\.io$|workers\.dev$/i.test(location.hostname)) location.replace("https://start3d.az/" + location.hash);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -3382,7 +3382,8 @@ function opsExtCard(o){
     ${o.client && o.client !== 'Вне сайта' ? `<div class="note">Для: ${esc(o.client)}</div>` : ''}${o.note ? `<div class="note">📝 ${esc(o.note)}</div>` : ''}
     <div class="acts"><a class="btn-sm" href="#track-${o.id}-${o.code}">👁 Открыть</a> <button type="button" class="btn-sm" data-copylink="${url}">🔗 Скопировать ссылку</button>
       <button type="button" class="btn-sm" data-edit="${o.id}" aria-pressed="${opsEdit === o.id}">✏️ Изменить</button>
-      <button type="button" class="btn-sm" data-pub="${o.id}" data-v="${o.pub ? '0' : '1'}">${o.pub ? '🔒 Скрыть из эфира' : '🌐 В эфир'}</button></div>
+      <button type="button" class="btn-sm" data-pub="${o.id}" data-v="${o.pub ? '0' : '1'}">${o.pub ? '🔒 Скрыть из эфира' : '🌐 В эфир'}</button>
+      ${o.status !== 'done' ? `<button type="button" class="btn-sm" data-op="arc" data-id="${o.id}">🗄 В архив</button>` : ''}</div>
     ${opsEditForm(o, 20)}
     ${live && o.printer ? (q => q.length ? `<div class="acts"><select data-linksel="${o.id}" aria-label="Заказ">${q.map(x => `<option value="${x.id}">${x.id} · ${esc(x.client || '')} · ${esc(x.name || '')}</option>`).join('')}</select> <button type="button" class="btn-sm btn-primary" data-linkext="${o.id}" data-pid="${o.printer}">🔗 Это печать заказа — привязать</button></div>` : '<div class="note">Чтобы привязать к заказу с сайта, он должен быть в очереди (оплачен).</div>')(OPS.orders.filter(x => x.status === 'queue')) : ''}</div>`;
 }
