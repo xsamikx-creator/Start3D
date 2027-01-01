@@ -955,11 +955,12 @@ function sniffFile(buf, kind) {
   const head = new TextDecoder('latin1').decode(u.subarray(0, Math.min(n, 4096)));
   const textish = () => { for (let i = 0; i < Math.min(n, 65536); i++) if (u[i] === 0) return false; return true; };
   if (kind === 'model') {
-    if (n >= 84) { const cnt = new DataView(buf).getUint32(80, true); if (cnt > 0 && n === 84 + cnt * 50) return 'stl'; }
+    // binary STL: some programs add a few bytes at the end or write a wrong triangle count — still an STL
+    if (n >= 84) { const cnt = new DataView(buf).getUint32(80, true); if ((cnt > 0 && n >= 84 + cnt * 50 && n <= 84 + cnt * 50 + 4096) || (n > 134 && (n - 84) % 50 === 0 && !textish())) return 'stl'; }
     if (/^\s*solid\b/i.test(head) && textish() && /facet\s+normal/i.test(head)) return 'stl';
     if (at(0, 0x50, 0x4b, 0x03, 0x04) && new TextDecoder('latin1').decode(u).includes('3D/3dmodel.model')) return '3mf';
     if (/^\s*ISO-10303-21/.test(head)) return 'step';
-    if (textish() && /^v\s+-?[\d.]/m.test(head)) return 'obj';
+    if (textish() && /^v\s+-?[\d.]/m.test(new TextDecoder('latin1').decode(u.subarray(0, Math.min(n, 262144))))) return 'obj'; // comments can be long before the first vertex
     return null;
   }
   if (at(0, 0xff, 0xd8, 0xff)) return 'jpg';
@@ -971,25 +972,41 @@ function sniffFile(buf, kind) {
 }
 const withExt = (name, ext) => name.replace(/\.[^.]{1,8}$/, '').replace(/\.+$/, '').slice(0, 100) + '.' + ext;
 const safeName = (s) => String(s || 'file').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').slice(0, 120);
+// A file that did not reach the operators: they get a note under the order card, so nobody waits for it in silence.
+const FILE_FAIL = { bad_ext: 'тип файла не распознан', bad_photo: 'это не фото', too_big: 'файл больше 45 МБ', telegram_failed: 'Telegram не принял файл', network: 'у клиента оборвалась связь при загрузке', too_many: 'больше 8 файлов' };
+async function fileFailNote(env, o, name, why) {
+  const chat = await kvGet(env, 'operator_chat'); if (!chat) return;
+  await tg(env, 'sendMessage', { chat_id: Number(chat), parse_mode: 'HTML', text: `⚠️ <b>${o.id}</b>: файл «${esc(clip(name, 100))}» не дошёл — ${esc(FILE_FAIL[why] || why)}.\nПопросите клиента прислать его в Telegram или WhatsApp.`,
+    reply_parameters: o.op_msg_id ? { message_id: o.op_msg_id, allow_sending_without_reply: true } : undefined });
+}
+async function orderFileFail(env, req, url, id) {
+  const o = await getOrder(env, id);
+  if (!o || o.code !== url.searchParams.get('code')) return json({ error: 'not_found' }, 404);
+  const b = await req.json().catch(() => ({}));
+  const k = 'filefail:' + id; if (Number(await kvGet(env, k) || 0) >= 5) return json({ ok: true }); // a few notes per order at most
+  await kvSet(env, k, String(Number(await kvGet(env, k) || 0) + 1));
+  await fileFailNote(env, o, String(b.name || 'файл'), String(b.reason || 'network').slice(0, 40));
+  return json({ ok: true });
+}
 // Model file or a reference photo attached to an order: forwarded under the order card in the operators chat.
 async function orderFile(env, req, url, id) {
   const o = await getOrder(env, id);
   if (!o || o.code !== url.searchParams.get('code')) return json({ error: 'not_found' }, 404);
   const kind = url.searchParams.get('kind') === 'photo' ? 'photo' : 'model';
   let name = safeName(decodeURIComponent(req.headers.get('x-file-name') || (kind === 'photo' ? 'photo.jpg' : 'model.stl')));
-  if (+req.headers.get('content-length') > MAX_UPLOAD) return json({ error: 'too_big' }, 413);
+  if (+req.headers.get('content-length') > MAX_UPLOAD) { await fileFailNote(env, o, name, 'too_big'); return json({ error: 'too_big' }, 413); }
   const d = JSON.parse(o.data || '{}'); d.files = d.files || [];
   if (d.files.length >= 8) return json({ error: 'too_many' }, 400);
   const buf = await req.arrayBuffer();
   if (!buf.byteLength || buf.byteLength > MAX_UPLOAD) return json({ error: 'too_big' }, 413);
   const ext = sniffFile(buf, kind);
-  if (!ext) return json({ error: kind === 'photo' ? 'bad_photo' : 'bad_ext' }, 415);
+  if (!ext) { await fileFailNote(env, o, name, kind === 'photo' ? 'bad_photo' : 'bad_ext'); return json({ error: kind === 'photo' ? 'bad_photo' : 'bad_ext' }, 415); }
   name = withExt(name, ext);
   const chat = await kvGet(env, 'operator_chat');
   if (!chat) return json({ error: 'no_operators' }, 503);
   const r = await tgForm(env, 'sendDocument', { chat_id: chat, caption: `${kind === 'photo' ? '🖼 Фото для моделирования' : '📎 Файл модели'} · ${o.id} · ${o.client}\n${name}`,
     reply_parameters: o.op_msg_id ? { message_id: o.op_msg_id, allow_sending_without_reply: true } : undefined }, 'document', new Blob([buf]), name);
-  if (!r.ok) return json({ error: 'telegram_failed' }, 502);
+  if (!r.ok) { console.log('file to telegram failed', id, r.description); await fileFailNote(env, o, name, 'telegram_failed'); return json({ error: 'telegram_failed' }, 502); }
   const doc = r.result.document || (r.result.photo || []).slice(-1)[0] || {};
   d.files.push({ kind, name, size: buf.byteLength, fid: doc.file_id, mid: r.result.message_id });
   await setStatus(env, id, { data: JSON.stringify(d) });
@@ -2411,6 +2428,8 @@ export default {
       if (m) return orderPhoto(env, m[1], url.searchParams.get('code'), +m[2]);
       m = p.match(/^\/api\/orders\/(S3D-\d+)\/feedback$/);
       if (m && req.method === 'POST') return clientFeedback(env, req, origin, m[1], url.searchParams.get('code'));
+      m = p.match(/^\/api\/orders\/(S3D-\d+)\/filefail$/);
+      if (m && req.method === 'POST') return orderFileFail(env, req, url, m[1]);
       m = p.match(/^\/api\/orders\/(S3D-\d+)\/file$/);
       if (m && req.method === 'POST') return orderFile(env, req, url, m[1]);
       m = p.match(/^\/api\/orders\/(S3D-\d+)\/receipt$/);
