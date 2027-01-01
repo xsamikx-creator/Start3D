@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com 'sha256-9a9Iek3CBswFk6w8Le8wrVJPU8x7ahOIy+7Max4S2P0=' 'sha256-G6Gm0xTN5cdz6b1JrMRKgSsYE+Y/8dOAPI9RzV/wpbY='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com 'sha256-9a9Iek3CBswFk6w8Le8wrVJPU8x7ahOIy+7Max4S2P0=' 'sha256-Ktt7ifYvegqdFyti2PoKBgovSafP6sj6oqRd7KbTHlU='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
 <script>/* old copies of the site (GitHub Pages, workers.dev) open the real one */ if (/github\.io$|workers\.dev$/i.test(location.hostname)) location.replace("https://start3d.az/" + location.hash);</script>
 
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -2350,8 +2350,10 @@ function compute(m){
   const max = Math.max(m.x, m.y, m.z), base = Math.min(m.x, m.y);
   const type = (max <= 256 && !['ABS','ASA'].includes(mat)) ? 'A1' : 'K2'; // ABS/ASA need the closed K2
   const sup = m.support ? 1.12 : 1; // support material and time
-  const grams = m.volCm3 * DENS[mat] * FILL[form.infill] * sup;
-  const hours = Math.max(.3, grams / (type === 'K2' ? 14 : 11)) * QTIME[form.quality];
+  // a sliced 3MF carries the slicer's real weight and time (unless the client rescaled the model)
+  const exact = m.slGrams > 0 && (form.scale || 1) === 1;
+  const grams = exact ? m.slGrams : m.volCm3 * DENS[mat] * FILL[form.infill] * sup;
+  const hours = exact ? Math.max(.1, m.slHours) : Math.max(.3, grams / (type === 'K2' ? 14 : 11)) * QTIME[form.quality];
   const urg = form.urgent === '1' ? 1.5 : 1, d = discounts();
   const vol = qtyTier(qty);
   // Samir's prices (Dec 2026): 0.08 AZN per gram for every material + 0.50 AZN for each print hour after the first;
@@ -2449,6 +2451,7 @@ function bindPlace(q){
     if (ok && o.server){
       const files = form.kind === 'file' && form.modelFile ? [{file: form.modelFile, kind: 'model'}] : form.kind === 'photo' ? form.photos.map(f => ({file: f, kind: 'photo'})) : [];
       if (files.length) await uploadOrderFiles(o, files);
+      if (form.kind === 'file') await sendPreview(o); // a picture of the model, so the operators see it without a slicer
     }
     $('place').disabled = false;
     if (!ok) return;
@@ -2458,6 +2461,93 @@ function bindPlace(q){
 }
 
 /* ---------- STL parsing ---------- */
+// 3MF and OBJ: read the mesh like an STL, so the size, the price and the 3D view work the same way.
+function meshFromPos(pos, dims){
+  let vol = 0; const mn = [1e9,1e9,1e9], mx = [-1e9,-1e9,-1e9];
+  for (let i = 0; i < pos.length; i += 9){
+    const ax = pos[i], ay = pos[i+1], az = pos[i+2], bx = pos[i+3], by = pos[i+4], bz = pos[i+5], cx = pos[i+6], cy = pos[i+7], cz = pos[i+8];
+    vol += (ax*(by*cz-bz*cy) - ay*(bx*cz-bz*cx) + az*(bx*cy-by*cx)) / 6;
+    for (let k = 0; k < 9; k++){ const v = pos[i+k], j = k % 3; if (v < mn[j]) mn[j] = v; if (v > mx[j]) mx[j] = v; }
+  }
+  if (!(pos.length >= 9)) throw new Error('empty');
+  const d = dims || [mx[0]-mn[0], mx[1]-mn[1], mx[2]-mn[2]];
+  return {x:d[0], y:d[1], z:d[2], volCm3:Math.abs(vol)/1000, tris:pos.length/9, pos:pos instanceof Float32Array ? pos : new Float32Array(pos), zUp:true};
+}
+function parseOBJ(txt){
+  const vs = [], pos = [];
+  for (const line of txt.split(/\r?\n/)){
+    if (line.startsWith('v ')){ const p = line.trim().split(/\s+/); vs.push([+p[1], +p[2], +p[3]]); }
+    else if (line.startsWith('f ')){
+      const ids = line.trim().split(/\s+/).slice(1).map(s => { const i = parseInt(s, 10); return i < 0 ? vs.length + i : i - 1; });
+      for (let k = 1; k + 1 < ids.length; k++) for (const i of [ids[0], ids[k], ids[k+1]]){ const v = vs[i]; if (!v) continue; pos.push(v[0], v[1], v[2]); }
+    }
+  }
+  return meshFromPos(pos);
+}
+// a zip (3MF is one): name → async text reader
+function zipEntries(buf){
+  const u = new Uint8Array(buf), dv = new DataView(buf), files = {};
+  let e = u.length - 22; while (e >= 0 && dv.getUint32(e, true) !== 0x06054b50) e--;
+  if (e < 0) throw new Error('not a zip');
+  let off = dv.getUint32(e + 16, true); const n = dv.getUint16(e + 10, true);
+  for (let i = 0; i < n; i++){
+    const meth = dv.getUint16(off + 10, true), csize = dv.getUint32(off + 20, true), nl = dv.getUint16(off + 28, true), xl = dv.getUint16(off + 30, true), cl = dv.getUint16(off + 32, true), lo = dv.getUint32(off + 42, true);
+    files[new TextDecoder().decode(u.subarray(off + 46, off + 46 + nl)).replace(/^\//, '')] = {meth, csize, lo}; off += 46 + nl + xl + cl;
+  }
+  const read = async name => { const f = files[String(name).replace(/^\//, '')]; if (!f) return null;
+    const ln = dv.getUint16(f.lo + 26, true), lx = dv.getUint16(f.lo + 28, true), data = u.subarray(f.lo + 30 + ln + lx, f.lo + 30 + ln + lx + f.csize);
+    if (f.meth === 0) return new TextDecoder().decode(data);
+    return new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text(); };
+  return {files, read};
+}
+const attr = (s, k) => { const m = s.match(new RegExp('(?:^|\\s)' + k + '="([^"]*)"')); return m ? m[1] : null; };
+// 3MF transform "m00 m01 m02 m10 m11 m12 m20 m21 m22 m30 m31 m32": p' = p·M; apply a then b
+const T3_ID = [1,0,0, 0,1,0, 0,0,1, 0,0,0];
+const t3 = s => { const a = (s || '').trim().split(/\s+/).map(Number); return a.length === 12 && a.every(Number.isFinite) ? a : T3_ID; };
+const t3mul = (a, b) => { const r = []; for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) r.push(a[i*3]*b[j] + a[i*3+1]*b[3+j] + a[i*3+2]*b[6+j] + (i === 3 ? b[9+j] : 0)); return r; };
+async function parse3MF(buf){
+  const z = zipEntries(buf), main = Object.keys(z.files).find(n => /^3D\/[^/]+\.model$/i.test(n)); if (!main) throw new Error('no model');
+  const docs = {}, load = async name => { name = name.replace(/^\//, ''); if (!(name in docs)) { const txt = await z.read(name); const objs = {}; for (const m of (txt || '').matchAll(/<object\b([^>]*)>([\s\S]*?)<\/object>/g)) objs[attr(m[1], 'id')] = m[2]; docs[name] = {txt: txt || '', objs}; } return docs[name]; };
+  const items = [];
+  const walk = async (file, id, M, out, depth) => {
+    if (depth > 8) return; const doc = await load(file), body = doc.objs[id]; if (!body) return;
+    const mesh = body.match(/<mesh>([\s\S]*?)<\/mesh>/);
+    if (mesh){
+      const vs = []; for (const v of mesh[1].matchAll(/<vertex\b([^>]*?)\/?>/g)) vs.push([+attr(v[1], 'x'), +attr(v[1], 'y'), +attr(v[1], 'z')]);
+      const tp = vs.map(([x, y, zz]) => [x*M[0] + y*M[3] + zz*M[6] + M[9], x*M[1] + y*M[4] + zz*M[7] + M[10], x*M[2] + y*M[5] + zz*M[8] + M[11]]);
+      for (const tr of mesh[1].matchAll(/<triangle\b([^>]*?)\/?>/g)){ for (const k of ['v1','v2','v3']){ const p = tp[+attr(tr[1], k)]; if (p) out.push(p[0], p[1], p[2]); else { out.length -= out.length % 9; break; } } }
+    }
+    for (const c of body.matchAll(/<component\b([^>]*?)\/?>/g)) await walk(attr(c[1], 'p:path') || file, attr(c[1], 'objectid'), t3mul(t3(attr(c[1], 'transform')), M), out, depth + 1);
+  };
+  const m0 = await load(main);
+  for (const it of m0.txt.matchAll(/<item\b([^>]*?)\/?>/g)){ const out = []; await walk(main, attr(it[1], 'objectid'), t3(attr(it[1], 'transform')), out, 0); if (out.length) items.push(out); }
+  if (!items.length) for (const id of Object.keys(m0.objs)){ const out = []; await walk(main, id, T3_ID, out, 0); if (out.length) items.push(out); }
+  // a project can hold several parts or plates: the size that matters for the printer is the biggest single part
+  let big = [0, 0, 0], all = [];
+  for (const it of items){ const mm = meshFromPos(it); if (Math.max(mm.x, mm.y, mm.z) > Math.max(...big)) big = [mm.x, mm.y, mm.z]; all = all.concat(it); }
+  const m = meshFromPos(all, items.length > 1 ? big : null); m.parts = items.length;
+  // a file saved from the slicer after slicing knows its real weight and time
+  const si = await z.read('Metadata/slice_info.config').catch(() => null);
+  if (si){ let h = 0, g = 0; for (const pl of si.split('<plate>').slice(1)){ const md = k => +((pl.match(new RegExp(`key="${k}"\\s+value="([\\d.]+)"`)) || [])[1] || 0); h += md('prediction') / 3600; g += md('weight'); }
+    if (g > 0) { m.slGrams = g; m.slHours = h; } }
+  return m;
+}
+// a picture of the model for the operators: the 3D view from the default angle on a light background
+function viewerShot(){
+  if (!V || !V.mesh || $('viewer').hidden) return null;
+  const keep = {yaw: V.yaw, pitch: V.pitch, zoom: V.zoom};
+  V.yaw = .6; V.pitch = .42; V.zoom = 1; V.holder.rotation.y = V.yaw;
+  const d = V.dist, cy = V.h * .4; V.cam.position.set(0, cy + Math.sin(V.pitch) * d, Math.cos(V.pitch) * d); V.cam.lookAt(0, cy, 0);
+  V.renderer.setClearColor(0xeef1f6, 1); V.renderer.render(V.scene, V.cam);
+  const url = $('v-canvas').toDataURL('image/jpeg', .88);
+  V.renderer.setClearColor(0x000000, 0); Object.assign(V, keep);
+  return url && url.length > 2000 ? url : null;
+}
+async function sendPreview(o){
+  try { const url = viewerShot(); if (!url) return; // decoded here: the page's security rules don't allow fetch() of data: links
+    const bin = atob(url.split(',')[1]), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i); const blob = new Blob([u8], {type: 'image/jpeg'});
+    await uploadToOrder(o, 'file?kind=preview', new File([blob], 'preview.jpg', {type: 'image/jpeg'})); } catch(e){}
+}
 function parseSTL(buf){
   const dv = new DataView(buf), n = buf.byteLength >= 84 ? dv.getUint32(80, true) : 0;
   const isBin = n > 0 && buf.byteLength === 84 + n*50;
@@ -2493,7 +2583,18 @@ function loadFile(f){
     if (!looksStl && !other){ say(f.name, t('bad_ext')); return; }
     // the original file, uploaded to the operators after the order is created (an STL always keeps a .stl name)
     form.modelFile = looksStl && !/\.stl$/i.test(f.name) ? new File([f], f.name.replace(/\.txt$/i, '').replace(/(\.stl)?$/i, '.stl'), {type: f.type}) : f;
-    if (!looksStl){ form.model = {file:f.name, manual:true}; form.scale = 1; say(f.name, t('manual_quote')); $('viewer').hidden = true; $('scale-box').hidden = true; renderQuote(); return; }
+    const manual = () => { form.model = {file:f.name, manual:true}; form.scale = 1; say(f.name, t('manual_quote')); $('viewer').hidden = true; $('scale-box').hidden = true; renderQuote(); };
+    const isObj = /\.obj$/i.test(f.name), is3mf = /\.3mf$/i.test(f.name) || (u8[0] === 0x50 && u8[1] === 0x4b);
+    if (!looksStl && (isObj || is3mf)){ // 3MF/OBJ: shown and priced like an STL; if the file can't be read, the operator prices it
+      (async () => { try {
+        const m = isObj ? parseOBJ(new TextDecoder().decode(buf)) : await parse3MF(buf); m.file = f.name; form.model = m;
+        say(f.name, `${m.tris.toLocaleString()} △ · ${m.volCm3.toFixed(1)} cm³`);
+        if (!$('f-name').value) $('f-name').value = f.name.replace(/(\.gcode)?\.(3mf|obj)$/i, '');
+        form.scale = 1; showModel(m); scaleInit(m); renderQuote();
+      } catch(e){ manual(); } })();
+      return;
+    }
+    if (!looksStl){ manual(); return; }
     try {
       const m = parseSTL(buf); m.file = f.name; form.model = m;
       say(f.name, `${m.tris.toLocaleString()} △ · ${m.volCm3.toFixed(1)} cm³`);

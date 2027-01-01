@@ -992,21 +992,24 @@ async function orderFileFail(env, req, url, id) {
 async function orderFile(env, req, url, id) {
   const o = await getOrder(env, id);
   if (!o || o.code !== url.searchParams.get('code')) return json({ error: 'not_found' }, 404);
-  const kind = url.searchParams.get('kind') === 'photo' ? 'photo' : 'model';
+  const kind = ['photo', 'preview'].includes(url.searchParams.get('kind')) ? url.searchParams.get('kind') : 'model';
   let name = safeName(decodeURIComponent(req.headers.get('x-file-name') || (kind === 'photo' ? 'photo.jpg' : 'model.stl')));
   if (+req.headers.get('content-length') > MAX_UPLOAD) { await fileFailNote(env, o, name, 'too_big'); return json({ error: 'too_big' }, 413); }
   const d = JSON.parse(o.data || '{}'); d.files = d.files || [];
   if (d.files.length >= 8) return json({ error: 'too_many' }, 400);
   const buf = await req.arrayBuffer();
   if (!buf.byteLength || buf.byteLength > MAX_UPLOAD) return json({ error: 'too_big' }, 413);
-  const ext = sniffFile(buf, kind);
+  const ext = sniffFile(buf, kind === 'preview' ? 'photo' : kind);
+  if (!ext && kind === 'preview') return json({ error: 'bad_photo' }, 415); // the site's own picture: nothing to tell the operators
   if (!ext) { await fileFailNote(env, o, name, kind === 'photo' ? 'bad_photo' : 'bad_ext'); return json({ error: kind === 'photo' ? 'bad_photo' : 'bad_ext' }, 415); }
   name = withExt(name, ext);
   const chat = await kvGet(env, 'operator_chat');
   if (!chat) return json({ error: 'no_operators' }, 503);
-  const r = await tgForm(env, 'sendDocument', { chat_id: chat, caption: `${kind === 'photo' ? '🖼 Фото для моделирования' : '📎 Файл модели'} · ${o.id} · ${o.client}\n${name}`,
-    reply_parameters: o.op_msg_id ? { message_id: o.op_msg_id, allow_sending_without_reply: true } : undefined }, 'document', new Blob([buf]), name);
-  if (!r.ok) { console.log('file to telegram failed', id, r.description); await fileFailNote(env, o, name, 'telegram_failed'); return json({ error: 'telegram_failed' }, 502); }
+  // the 3D view from the site is sent as a picture (seen right in the chat); models and photos as files
+  const pv = kind === 'preview', info = pv ? [d.grams && `≈ ${Math.round(d.grams)} г`, d.hours && `≈ ${(+d.hours).toFixed(1)} ч`, d.qty > 1 && `${d.qty} шт.`].filter(Boolean).join(' · ') : '';
+  const r = await tgForm(env, pv ? 'sendPhoto' : 'sendDocument', { chat_id: chat, caption: pv ? `👁 Так модель выглядит на сайте · ${o.id} · ${o.client}${info ? '\n' + info : ''}` : `${kind === 'photo' ? '🖼 Фото для моделирования' : '📎 Файл модели'} · ${o.id} · ${o.client}\n${name}`,
+    reply_parameters: o.op_msg_id ? { message_id: o.op_msg_id, allow_sending_without_reply: true } : undefined }, pv ? 'photo' : 'document', new Blob([buf]), name);
+  if (!r.ok) { console.log('file to telegram failed', id, r.description); if (!pv) await fileFailNote(env, o, name, 'telegram_failed'); return json({ error: 'telegram_failed' }, 502); }
   const doc = r.result.document || (r.result.photo || []).slice(-1)[0] || {};
   d.files.push({ kind, name, size: buf.byteLength, fid: doc.file_id, mid: r.result.message_id });
   await setStatus(env, id, { data: JSON.stringify(d) });
